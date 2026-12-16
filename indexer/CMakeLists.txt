@@ -1,0 +1,106 @@
+# skelton-indexer: reads source code with tree-sitter and writes the graph to SQLite.
+# Every dependency is compiled into one standalone executable (no DLL, no runtime to install).
+cmake_minimum_required(VERSION 3.24)
+project(skelton_indexer VERSION 0.1.0 LANGUAGES C CXX)
+
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_C_STANDARD 11)
+if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
+  set(CMAKE_BUILD_TYPE Release)
+endif()
+# Windows: link the C runtime statically so the .exe runs on a machine without Visual Studio.
+set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+
+include(FetchContent)
+set(FETCHCONTENT_QUIET ON)
+
+# --- Pinned dependencies -----------------------------------------------------
+FetchContent_Declare(tree_sitter
+  GIT_REPOSITORY https://github.com/tree-sitter/tree-sitter.git
+  GIT_TAG v0.27.3 GIT_SHALLOW TRUE)
+FetchContent_Declare(ts_typescript
+  GIT_REPOSITORY https://github.com/tree-sitter/tree-sitter-typescript.git
+  GIT_TAG v0.23.2 GIT_SHALLOW TRUE)
+FetchContent_Declare(ts_javascript
+  GIT_REPOSITORY https://github.com/tree-sitter/tree-sitter-javascript.git
+  GIT_TAG v0.25.0 GIT_SHALLOW TRUE)
+FetchContent_Declare(sqlite
+  URL https://www.sqlite.org/2026/sqlite-amalgamation-3550000.zip
+  URL_HASH SHA256=d1ae05ff834bde94ce8d795034d3727ea12fae09711b96703539ba580b824214)
+
+# Populate sources only: we compile them ourselves (none of them is built with its own CMake).
+foreach(dep tree_sitter ts_typescript ts_javascript sqlite)
+  FetchContent_GetProperties(${dep})
+  if(NOT ${dep}_POPULATED)
+    FetchContent_Populate(${dep})
+  endif()
+endforeach()
+
+# --- Third-party C libraries -------------------------------------------------
+add_library(tree_sitter_core STATIC ${tree_sitter_SOURCE_DIR}/lib/src/lib.c)
+target_include_directories(tree_sitter_core
+  PUBLIC ${tree_sitter_SOURCE_DIR}/lib/include
+  PRIVATE ${tree_sitter_SOURCE_DIR}/lib/src ${tree_sitter_SOURCE_DIR}/lib/src/wasm)
+
+add_library(grammars STATIC
+  ${ts_typescript_SOURCE_DIR}/typescript/src/parser.c
+  ${ts_typescript_SOURCE_DIR}/typescript/src/scanner.c
+  ${ts_typescript_SOURCE_DIR}/tsx/src/parser.c
+  ${ts_typescript_SOURCE_DIR}/tsx/src/scanner.c
+  ${ts_javascript_SOURCE_DIR}/src/parser.c
+  ${ts_javascript_SOURCE_DIR}/src/scanner.c)
+# Each grammar includes "tree_sitter/parser.h" from its own src/ folder.
+set_source_files_properties(
+  ${ts_typescript_SOURCE_DIR}/typescript/src/parser.c ${ts_typescript_SOURCE_DIR}/typescript/src/scanner.c
+  PROPERTIES INCLUDE_DIRECTORIES ${ts_typescript_SOURCE_DIR}/typescript/src)
+set_source_files_properties(
+  ${ts_typescript_SOURCE_DIR}/tsx/src/parser.c ${ts_typescript_SOURCE_DIR}/tsx/src/scanner.c
+  PROPERTIES INCLUDE_DIRECTORIES ${ts_typescript_SOURCE_DIR}/tsx/src)
+set_source_files_properties(
+  ${ts_javascript_SOURCE_DIR}/src/parser.c ${ts_javascript_SOURCE_DIR}/src/scanner.c
+  PROPERTIES INCLUDE_DIRECTORIES ${ts_javascript_SOURCE_DIR}/src)
+
+add_library(sqlite3 STATIC ${sqlite_SOURCE_DIR}/sqlite3.c)
+target_include_directories(sqlite3 PUBLIC ${sqlite_SOURCE_DIR})
+target_compile_definitions(sqlite3 PRIVATE
+  SQLITE_ENABLE_FTS5 SQLITE_THREADSAFE=1 SQLITE_DQS=0 SQLITE_OMIT_LOAD_EXTENSION)
+
+# Third-party code is not ours to fix: silence its warnings.
+foreach(lib tree_sitter_core grammars sqlite3)
+  if(MSVC)
+    target_compile_options(${lib} PRIVATE /w)
+  else()
+    target_compile_options(${lib} PRIVATE -w)
+  endif()
+endforeach()
+
+# --- skelton-indexer ---------------------------------------------------------
+add_executable(skelton-indexer
+  src/main.cpp
+  src/cli_args.cpp
+  src/file_walker.cpp
+  src/ignore_rules.cpp
+  src/text_utils.cpp
+  src/extractor.cpp
+  src/extractor_imports.cpp
+  src/database.cpp
+  src/resolver.cpp
+  src/indexer.cpp)
+target_link_libraries(skelton-indexer PRIVATE tree_sitter_core grammars sqlite3)
+target_compile_definitions(skelton-indexer PRIVATE SKELTON_VERSION="${PROJECT_VERSION}")
+find_package(Threads REQUIRED)
+target_link_libraries(skelton-indexer PRIVATE Threads::Threads)
+
+if(MSVC)
+  target_compile_options(skelton-indexer PRIVATE /W4 /utf-8 /permissive-)
+else()
+  target_compile_options(skelton-indexer PRIVATE -Wall -Wextra -Wpedantic)
+endif()
+if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU" AND NOT APPLE)
+  target_link_options(skelton-indexer PRIVATE -static-libstdc++ -static-libgcc)
+endif()
+
+# Always put the binary in build/bin/ (no Release/ subfolder with Visual Studio).
+set_target_properties(skelton-indexer PROPERTIES
+  RUNTIME_OUTPUT_DIRECTORY "$<1:${CMAKE_BINARY_DIR}/bin>")

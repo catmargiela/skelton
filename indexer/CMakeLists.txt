@@ -1,6 +1,6 @@
 # skelton-indexer: reads source code with tree-sitter and writes the graph to SQLite.
 # Every dependency is compiled into one standalone executable (no DLL, no runtime to install).
-cmake_minimum_required(VERSION 3.24)
+cmake_minimum_required(VERSION 3.28)
 project(skelton_indexer VERSION 0.1.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
@@ -18,24 +18,24 @@ set(FETCHCONTENT_QUIET ON)
 # --- Pinned dependencies -----------------------------------------------------
 FetchContent_Declare(tree_sitter
   GIT_REPOSITORY https://github.com/tree-sitter/tree-sitter.git
-  GIT_TAG v0.27.3 GIT_SHALLOW TRUE)
+  GIT_TAG v0.27.3 GIT_SHALLOW TRUE
+  SOURCE_SUBDIR skelton-sources-only)
 FetchContent_Declare(ts_typescript
   GIT_REPOSITORY https://github.com/tree-sitter/tree-sitter-typescript.git
-  GIT_TAG v0.23.2 GIT_SHALLOW TRUE)
+  GIT_TAG v0.23.2 GIT_SHALLOW TRUE
+  SOURCE_SUBDIR skelton-sources-only)
 FetchContent_Declare(ts_javascript
   GIT_REPOSITORY https://github.com/tree-sitter/tree-sitter-javascript.git
-  GIT_TAG v0.25.0 GIT_SHALLOW TRUE)
+  GIT_TAG v0.25.0 GIT_SHALLOW TRUE
+  SOURCE_SUBDIR skelton-sources-only)
 FetchContent_Declare(sqlite
   URL https://www.sqlite.org/2026/sqlite-amalgamation-3550000.zip
-  URL_HASH SHA256=d1ae05ff834bde94ce8d795034d3727ea12fae09711b96703539ba580b824214)
+  URL_HASH SHA3_256=d1ae05ff834bde94ce8d795034d3727ea12fae09711b96703539ba580b824214
+  SOURCE_SUBDIR skelton-sources-only)
 
-# Populate sources only: we compile them ourselves (none of them is built with its own CMake).
-foreach(dep tree_sitter ts_typescript ts_javascript sqlite)
-  FetchContent_GetProperties(${dep})
-  if(NOT ${dep}_POPULATED)
-    FetchContent_Populate(${dep})
-  endif()
-endforeach()
+# SOURCE_SUBDIR points to a folder that does not exist: FetchContent then only downloads
+# the sources, and we compile them ourselves below instead of using their own build files.
+FetchContent_MakeAvailable(tree_sitter ts_typescript ts_javascript sqlite)
 
 # --- Third-party C libraries -------------------------------------------------
 add_library(tree_sitter_core STATIC ${tree_sitter_SOURCE_DIR}/lib/src/lib.c)
@@ -81,12 +81,7 @@ add_executable(skelton-indexer
   src/cli_args.cpp
   src/file_walker.cpp
   src/ignore_rules.cpp
-  src/text_utils.cpp
-  src/extractor.cpp
-  src/extractor_imports.cpp
-  src/database.cpp
-  src/resolver.cpp
-  src/indexer.cpp)
+  src/text_utils.cpp)
 target_link_libraries(skelton-indexer PRIVATE tree_sitter_core grammars sqlite3)
 target_compile_definitions(skelton-indexer PRIVATE SKELTON_VERSION="${PROJECT_VERSION}")
 find_package(Threads REQUIRED)

@@ -1,0 +1,13 @@
+# Dependencies and build output
+node_modules/
+dist/
+indexer/build/
+
+# skelton's own index when skelton indexes itself
+.skelton/
+
+# Editors and OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

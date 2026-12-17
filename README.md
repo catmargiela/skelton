@@ -9,7 +9,7 @@ appelle qui. Ce plan sert à deux choses :
 
 Tout se passe sur ton ordinateur : aucune IA, aucun envoi sur Internet, aucun coût.
 
-> État actuel : **étape 3 sur 10**. L'analyse des projets TypeScript / JavaScript fonctionne
+> État actuel : **étape 4 sur 10**. L'analyse des projets TypeScript / JavaScript fonctionne
 > (`index`, `status`) et Claude Code peut interroger le plan (`connect`). Le reste arrive étape
 > par étape.
 
@@ -76,13 +76,20 @@ npm run skelton -- connect
 ```
 
 C'est tout : dans **chaque** projet où tu ouvres Claude Code, skelton met le plan à jour au
-démarrage et Claude Code peut lui poser trois questions :
+démarrage et Claude Code peut lui poser ces questions :
 
 | Outil | Ce qu'il répond |
 |---|---|
+| `explorer` | « Comment marche… ? » — à partir d'une question en mots (français ou anglais), les éléments les plus pertinents, leurs voisins et les fichiers clés |
 | `chercher` | « Où est le code qui parle de… ? » — les éléments dont le nom ou le commentaire correspond |
 | `definition` | « Montre-moi cette fonction » — sa signature, sa doc, qui l'utilise, un extrait du code |
 | `fichier_resume` | « Que contient ce fichier ? » — son plan, ses imports, qui l'importe |
+| `appelants` / `appeles` | « Qui utilise ça ? » / « Qu'est-ce que ça utilise ? », niveau par niveau |
+| `impact` | « Qu'est-ce qui peut casser si je change ça ? », regroupé par fichier |
+| `chemin` | « Comment A finit par atteindre B ? » — la plus courte chaîne de liens |
+
+Chaque lien est marqué EXTRAIT ou DÉDUIT (voir « Ce que le plan contient » plus bas).
+« profondeur » règle le nombre de niveaux suivis.
 
 Les réponses sont courtes (environ 2 000 tokens au plus par défaut) : Claude Code peut demander
 plus s'il en a besoin. Vérifier que c'est branché : `claude mcp list`.

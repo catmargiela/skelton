@@ -169,19 +169,25 @@ export function GraphView({ data, selected, hiddenFolders, theme, onSelect }: Gr
     instance.on("clickStage", () => select.current(null));
     sigma.current = instance;
 
-    if (data.carried && camera.current) instance.getCamera().setState(camera.current);
-    // A reload keeps every file in place: a short layout only when new files need a place.
-    const duration = data.carried ? (data.added > 0 ? Math.min(1500, layoutDuration(graph.order)) : 0) : layoutDuration(graph.order);
+    // A reload keeps every file and the view in place, unless the previous layout was cut short
+    // (then positions are half-way and the view is not worth keeping): a full layout again.
+    const continuing = data.carried && camera.current !== null;
+    if (continuing && camera.current) instance.getCamera().setState(camera.current);
+    let settled = false;
+    const duration = continuing
+      ? data.added > 0 ? Math.min(1500, layoutDuration(graph.order)) : 0
+      : layoutDuration(graph.order);
     const layout = new FA2Layout(graph, { settings: { ...inferSettings(graph), barnesHutOptimize: graph.order > 1500 } });
     if (duration > 0) layout.start();
     const timer = window.setTimeout(() => {
       layout.stop();
+      settled = true;
       // Files kept moving while the layout ran: centre the selection again where it ended up.
       const selected = view.current.selected;
-      if (selected && !data.carried) focusOn(instance, selected);
+      if (selected && !continuing) focusOn(instance, selected);
     }, duration);
     return () => {
-      camera.current = instance.getCamera().getState();
+      camera.current = settled ? instance.getCamera().getState() : null;
       window.clearTimeout(timer);
       resizer.disconnect();
       layout.kill();
@@ -203,7 +209,8 @@ export function GraphView({ data, selected, hiddenFolders, theme, onSelect }: Gr
   useEffect(() => {
     const instance = sigma.current;
     const path = selected && data.graph.hasNode(selected) ? data.graph.getNodeAttribute(selected, "path") : null;
-    if (instance && selected && path && (path !== focused.current || !data.carried)) focusOn(instance, selected);
+    if (!instance) return;
+    if (selected && path && (path !== focused.current || !data.carried)) focusOn(instance, selected);
     focused.current = path;
   }, [data, selected]);
 

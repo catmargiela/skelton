@@ -10,8 +10,10 @@ import { type ProjectWatcher, watchProject } from "../core/project-watcher.ts";
 const HEARTBEAT_MS = 25_000; // keeps proxies and sleeping laptops from dropping the stream
 
 interface Watched {
-  watcher: ProjectWatcher;
+  watcher: ProjectWatcher | null;
   pages: Set<ServerResponse>;
+  /** Why the folder is not followed, for pages that subscribe later. */
+  problem: string | null;
 }
 
 function send(res: ServerResponse, event: string, data: unknown): void {
@@ -29,14 +31,17 @@ export class LiveUpdates {
       connection: "keep-alive",
     });
     res.write("retry: 3000\n\n"); // the browser reconnects by itself after a server restart
-    const watched = this.projects.get(root) ?? this.watch(root);
-    watched.pages.add(res);
+    const existing = this.projects.get(root);
+    const watched = existing ?? { watcher: null, pages: new Set<ServerResponse>(), problem: null };
+    watched.pages.add(res); // before watching: a failure to start is reported to this page
+    if (!existing) this.watch(root, watched);
+    else if (watched.problem) send(res, "probleme", { message: watched.problem });
     const heartbeat = setInterval(() => res.write(": ok\n\n"), HEARTBEAT_MS);
     res.on("close", () => {
       clearInterval(heartbeat);
       watched.pages.delete(res);
       if (watched.pages.size === 0) {
-        watched.watcher.close();
+        watched.watcher?.close();
         this.projects.delete(root);
       }
     });
@@ -44,18 +49,20 @@ export class LiveUpdates {
 
   closeAll(): void {
     for (const watched of this.projects.values()) {
-      watched.watcher.close();
-      for (const res of watched.pages) res.end();
+      watched.watcher?.close();
+      const pages = [...watched.pages];
+      watched.pages.clear(); // an analysis finishing now must not write to ended streams
+      for (const res of pages) res.end();
     }
     this.projects.clear();
   }
 
-  private watch(root: string): Watched {
-    const pages = new Set<ServerResponse>();
+  private watch(root: string, watched: Watched): void {
     const toAll = (event: string, data: unknown) => {
-      for (const res of pages) send(res, event, data);
+      for (const res of watched.pages) send(res, event, data);
     };
-    const watcher = watchProject(root, {
+    this.projects.set(root, watched);
+    watched.watcher = watchProject(root, {
       onAnalysing: () => toAll("analyse", {}),
       onAnalysed: (summary, changed) =>
         toAll("analyse-finie", {
@@ -63,10 +70,11 @@ export class LiveUpdates {
           fichiers: summary.filesIndexed + summary.filesRemoved,
           dureeMs: summary.durationMs,
         }),
-      onError: (message) => toAll("probleme", { message }),
+      onError: (message) => {
+        watched.problem = message;
+        toAll("probleme", { message });
+      },
     });
-    const watched = { watcher, pages };
-    this.projects.set(root, watched);
-    return watched;
   }
+
 }

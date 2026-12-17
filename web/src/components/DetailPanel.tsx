@@ -90,8 +90,13 @@ export function DetailPanel({ projet, elementId, revision, onOpen, onClose }: De
   const node = detail?.node.id === elementId ? detail.node : null;
 
   // A new element: back to the top, and keyboard focus on its name (the clicked link is gone).
+  // Not when the same element is refreshed after an analysis: reading or typing goes on.
+  // By file and name: the id changes when the element's own file is analysed again.
+  const shown = useRef<string | null>(null);
   useEffect(() => {
-    if (!node) return;
+    const key = node ? `${node.path}\n${node.qualifiedName}` : null;
+    if (!node || shown.current === key) return;
+    shown.current = key;
     panel.current?.scrollTo({ top: 0 });
     title.current?.focus();
   }, [node]);

@@ -9,7 +9,14 @@ import { type IndexSummary, runIndexer } from "./indexer.ts";
 
 /** Folders whose changes never matter: skelton's own files, git, installed packages. */
 const IGNORED = new Set([".skelton", ".git", "node_modules"]);
+/** What the analysis reads (same list as the indexer), plus the files that decide what it skips. */
+const SOURCE = /\.(ts|tsx|mts|cts|js|jsx|mjs|cjs)$/i;
+const RULES = new Set([".gitignore", ".skeltonignore"]);
 const QUIET_MS = 300;
+/** Changes that never stop (a log, a build in watch mode) still get analysed this often. */
+const MAX_WAIT_MS = 2000;
+/** An answer waits at most this long for an analysis; then it uses the map as it is. */
+const IDLE_LIMIT_MS = 5000;
 
 export interface WatchEvents {
   /** An analysis starts (changes were seen). */
@@ -27,11 +34,16 @@ export interface ProjectWatcher {
 
 /** True when a change at this path (relative, any separator) can matter to the analysis. */
 export function isWatchedPath(relPath: string): boolean {
-  return !relPath.split(/[\\/]/).some((part) => IGNORED.has(part));
+  const parts = relPath.split(/[\\/]/);
+  if (parts.some((part) => IGNORED.has(part))) return false;
+  const name = parts.at(-1) ?? "";
+  // A folder renamed or deleted gives its own name: kept, since files inside it changed.
+  return SOURCE.test(name) || RULES.has(name) || !name.includes(".");
 }
 
 export function watchProject(root: string, events: WatchEvents = {}, quietMs = QUIET_MS): ProjectWatcher {
   let timer: NodeJS.Timeout | null = null;
+  let firstChange = 0; // when the changes now waiting began
   let running: Promise<void> | null = null;
   let again = false;
   let closed = false;
@@ -47,6 +59,7 @@ export function watchProject(root: string, events: WatchEvents = {}, quietMs = Q
   };
   const start = (): void => {
     timer = null;
+    firstChange = 0;
     if (closed) return;
     if (running) {
       again = true; // after the current one: it may have read the files before this change
@@ -63,7 +76,9 @@ export function watchProject(root: string, events: WatchEvents = {}, quietMs = Q
   const changed = (relPath: string | null): void => {
     if (closed || (relPath !== null && !isWatchedPath(relPath))) return;
     if (timer) clearTimeout(timer);
-    timer = setTimeout(start, quietMs);
+    const now = Date.now();
+    if (firstChange === 0) firstChange = now;
+    timer = setTimeout(start, Math.max(0, Math.min(quietMs, firstChange + MAX_WAIT_MS - now)));
   };
 
   let watcher: FSWatcher | null = null;
@@ -80,9 +95,10 @@ export function watchProject(root: string, events: WatchEvents = {}, quietMs = Q
 
   return {
     async idle() {
-      while (timer || running) {
-        if (running) await running;
-        else await new Promise((resolve) => setTimeout(resolve, quietMs));
+      const deadline = Date.now() + IDLE_LIMIT_MS;
+      while ((timer || running) && Date.now() < deadline) {
+        const wait = new Promise((resolve) => setTimeout(resolve, Math.min(quietMs, deadline - Date.now())));
+        await (running ? Promise.race([running, wait]) : wait);
       }
     },
     close() {

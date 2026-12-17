@@ -19,6 +19,13 @@ export async function mcpCommand(rootArg: string | undefined): Promise<void> {
   const root = rootArg ? path.resolve(rootArg) : findProjectRoot(process.cwd());
   const server = createSkeltonServer({ root });
   await server.connect(new StdioServerTransport());
+  // Claude Code closes stdin when it quits. The transport does not notice, and the file watcher
+  // would keep this process alive: stop explicitly.
+  const stop = () => {
+    void server.close().finally(() => process.exit(0));
+  };
+  process.stdin.once("end", stop);
+  process.stdin.once("close", stop);
 }
 
 /** Arguments for `claude mcp add`: Claude Code will run `node <this CLI> mcp`. */

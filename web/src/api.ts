@@ -3,10 +3,19 @@ import type {
   NodeDetail, NodeInfo, ProjectEntry, ProjectMap, ProjectSummary,
 } from "../../src/shared/api-types.ts";
 
+/** An answer of the server other than success; `status` 404 means "not there". */
+export class ApiError extends Error {
+  readonly status: number;
+  constructor(message: string, status: number) {
+    super(message);
+    this.status = status;
+  }
+}
+
 async function request<T>(url: string, init: RequestInit = {}): Promise<T> {
   const res = await fetch(url, init);
   const body = (await res.json().catch(() => null)) as { erreur?: string } | null;
-  if (!res.ok) throw new Error(body?.erreur ?? `Le serveur skelton a répondu ${res.status}.`);
+  if (!res.ok) throw new ApiError(body?.erreur ?? `Le serveur skelton a répondu ${res.status}.`, res.status);
   if (body === null) throw new Error("Réponse illisible du serveur skelton : relance « skelton ui ».");
   return body as T;
 }

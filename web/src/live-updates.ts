@@ -10,32 +10,54 @@ export type LiveState =
   | { kind: "problem"; message: string }
   | { kind: "offline" };
 
-interface Finished {
-  change: boolean;
-  fichiers: number;
+/** The event's data as an object, or null when it is not readable JSON. */
+function payload(event: Event): Record<string, unknown> | null {
+  try {
+    const value: unknown = JSON.parse(String((event as MessageEvent).data));
+    return typeof value === "object" && value !== null ? (value as Record<string, unknown>) : null;
+  } catch {
+    return null;
+  }
 }
 
-/** `onChanged` runs after each analysis that changed the map. */
-export function useLiveUpdates(projet: string, onChanged: () => void): LiveState {
+/**
+ * `reload` runs after each analysis that changed the map, and after a lost connection comes
+ * back (changes may have been missed); it resolves to false when the map could not be reloaded.
+ */
+export function useLiveUpdates(projet: string, reload: () => Promise<boolean>): LiveState {
   const [state, setState] = useState<LiveState>({ kind: "watching" });
-  const changed = useRef(onChanged);
-  changed.current = onChanged;
+  const reloadRef = useRef(reload);
+  reloadRef.current = reload;
   useEffect(() => {
+    let lost = false;
+    const refresh = (files: number) =>
+      reloadRef.current().then((ok) =>
+        setState(ok ? { kind: "updated", files, at: new Date() }
+                    : { kind: "problem", message: "le plan n'a pas pu être rechargé" }),
+      );
     setState({ kind: "watching" });
     const source = new EventSource(liveUpdatesUrl(projet));
-    source.addEventListener("open", () => setState((s) => (s.kind === "offline" ? { kind: "watching" } : s)));
+    source.addEventListener("open", () => {
+      if (!lost) return;
+      lost = false;
+      setState({ kind: "watching" });
+      void reloadRef.current();
+    });
     source.addEventListener("analyse", () => setState({ kind: "analysing" }));
     source.addEventListener("analyse-finie", (event) => {
-      const data = JSON.parse((event as MessageEvent<string>).data) as Finished;
-      if (!data.change) return setState({ kind: "watching" });
-      setState({ kind: "updated", files: data.fichiers, at: new Date() });
-      changed.current();
+      const data = payload(event);
+      if (data?.["change"] !== true) return setState({ kind: "watching" });
+      void refresh(typeof data["fichiers"] === "number" ? data["fichiers"] : 0);
     });
     source.addEventListener("probleme", (event) => {
-      setState({ kind: "problem", message: (JSON.parse((event as MessageEvent<string>).data) as { message: string }).message });
+      const message = payload(event)?.["message"];
+      setState({ kind: "problem", message: typeof message === "string" ? message : "erreur inconnue" });
     });
     // The browser retries by itself; meanwhile, say the map may be out of date.
-    source.addEventListener("error", () => setState({ kind: "offline" }));
+    source.addEventListener("error", () => {
+      lost = true;
+      setState({ kind: "offline" });
+    });
     return () => source.close();
   }, [projet]);
   return state;

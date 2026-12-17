@@ -28,24 +28,27 @@ export function useProjectData(projet: string): Loaded {
   current.current = data;
   const request = useRef(0); // only the latest load may land
 
-  const load = useCallback((reload: boolean) => {
+  /** Resolves to false when it failed (a failed reload keeps the map shown so far). */
+  const load = useCallback((reload: boolean): Promise<boolean> => {
     const id = ++request.current;
     const previous = reload && current.current?.projet === projet ? current.current : null;
     if (!reload) setError(null);
-    Promise.all([fetchSummary(projet), fetchMap(projet)])
+    return Promise.all([fetchSummary(projet), fetchMap(projet)])
       .then(([summary, map]) => {
-        if (id !== request.current) return;
+        if (id !== request.current) return true;
         // After a change, files keep their place on the map; only new ones need one.
         const graph = buildGraph(map, previous?.graph);
         setData({ projet, summary, map, graph, revision: previous ? previous.revision + 1 : 0 });
+        return true;
       })
       .catch((e: unknown) => {
         if (id === request.current && !previous) setError(e instanceof Error ? e.message : String(e));
+        return false;
       });
   }, [projet]);
 
   useEffect(() => {
-    load(false);
+    void load(false);
     return () => {
       request.current += 1; // a late answer for this project must not land on the next one
     };

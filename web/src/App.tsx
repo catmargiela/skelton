@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import type { NodeInfo } from "../../src/shared/api-types.ts";
-import { findElement } from "./api.ts";
+import { ApiError, findElement } from "./api.ts";
 import { CommandPalette } from "./components/CommandPalette.tsx";
 import { DetailPanel } from "./components/DetailPanel.tsx";
 import { Sidebar } from "./components/Sidebar.tsx";
@@ -10,6 +10,7 @@ import { GraphView } from "./graph/GraphView.tsx";
 import { type ProjectData, useProjectData } from "./project-data.ts";
 import { useTheme } from "./theme.ts";
 import { currentViewState, writeViewState } from "./url-history.ts";
+import { viewStateSearch } from "./url-state.ts";
 
 /** Enough to show an element and name it in the address. */
 type ElementRef = Pick<NodeInfo, "id" | "path" | "kind" | "qualifiedName">;
@@ -48,9 +49,13 @@ function useAddressSelection(
     if (!data || data.projet !== (address.projet ?? "")) return;
     if (!address.fichier) return select(null, data.revision);
     let current = true;
+    const asked = viewStateSearch(address);
+    // Dropped if the user opened something else meanwhile (the address changed).
+    const stillAsked = () => current && viewStateSearch(currentViewState()) === asked;
     findElement(data.projet, address.fichier, address.nom).then(
-      (node) => current && select(node, data.revision),
-      () => current && select(null, data.revision),
+      (node) => stillAsked() && select(node, data.revision),
+      // Gone from the project: close. A passing failure (server busy) keeps what is shown.
+      (e: unknown) => stillAsked() && e instanceof ApiError && e.status === 404 && select(null, data.revision),
     );
     return () => {
       current = false;

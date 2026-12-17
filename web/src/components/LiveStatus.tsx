@@ -21,7 +21,8 @@ function text(state: LiveState): string {
 export function LiveStatus({ state }: { state: LiveState }) {
   const healthy = state.kind !== "problem" && state.kind !== "offline";
   return (
-    <p role="status" className="mt-1 flex items-start gap-2 text-sm text-muted dark:text-ash">
+    // Only trouble is announced to screen readers: every save would otherwise be read out twice.
+    <p aria-live={healthy ? "off" : "polite"} className="mt-1 flex items-start gap-2 text-sm text-muted dark:text-ash">
       <span
         aria-hidden="true"
         className={`mt-1.5 size-2 shrink-0 rounded-full ${

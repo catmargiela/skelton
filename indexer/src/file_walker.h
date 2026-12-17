@@ -28,6 +28,9 @@ class WalkError : public std::runtime_error {
 };
 
 // Throws WalkError if the folder cannot be fully read.
-std::vector<SourceFile> walkProject(const std::filesystem::path& root, const IgnoreRules& rules);
+// `configFiles`, when given, receives the module configuration files met on the way
+// (tsconfig.json, jsconfig.json, package.json), project-relative.
+std::vector<SourceFile> walkProject(const std::filesystem::path& root, const IgnoreRules& rules,
+                                    std::vector<std::string>* configFiles = nullptr);
 
 }  // namespace skelton

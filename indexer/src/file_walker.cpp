@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <system_error>
 
+#include "module_config.h"
 #include "text_utils.h"
 
 namespace fs = std::filesystem;
@@ -23,7 +24,8 @@ std::string languageForPath(std::string_view relPath) {
   return "";
 }
 
-std::vector<SourceFile> walkProject(const fs::path& root, const IgnoreRules& rules) {
+std::vector<SourceFile> walkProject(const fs::path& root, const IgnoreRules& rules,
+                                    std::vector<std::string>* configFiles) {
   std::vector<SourceFile> files;
   std::error_code ec;
   fs::recursive_directory_iterator it(root, fs::directory_options::skip_permission_denied, ec);
@@ -43,7 +45,10 @@ std::vector<SourceFile> walkProject(const fs::path& root, const IgnoreRules& rul
     if (isDir || !entry.is_regular_file(entryEc)) continue;
 
     std::string language = languageForPath(rel);
-    if (language.empty()) continue;
+    if (language.empty()) {
+      if (configFiles && isModuleConfigFile(toUtf8(entry.path().filename()))) configFiles->push_back(rel);
+      continue;
+    }
     SourceFile file;
     file.relPath = rel;
     file.absPath = entry.path();

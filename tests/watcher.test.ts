@@ -11,6 +11,8 @@ describe("file watcher", () => {
     assert.equal(isWatchedPath("src/lib/math.ts"), true);
     assert.equal(isWatchedPath("src\\components\\Cart.tsx"), true);
     assert.equal(isWatchedPath(".gitignore"), true);
+    assert.equal(isWatchedPath("packages/ui/tsconfig.json"), true);
+    assert.equal(isWatchedPath("packages/ui/package.json"), true);
     assert.equal(isWatchedPath("src/old-folder"), true); // a folder renamed or deleted
     assert.equal(isWatchedPath("logs/server.log"), false);
     assert.equal(isWatchedPath("node_modules/react/index.js"), false);

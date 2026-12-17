@@ -122,13 +122,15 @@ std::int64_t countRows(Database& db, const char* sql) {
   return q.step() ? q.columnInt(0) : 0;
 }
 
-void writeMeta(Database& db, const std::string& root, bool excludeTests, std::int64_t now) {
+void writeMeta(Database& db, const std::string& root, bool excludeTests, std::int64_t now,
+               const std::string& moduleConfig) {
   Statement set = db.prepare("INSERT OR REPLACE INTO meta(key, value) VALUES (?, ?)");
   set.bind(1, "project_root").bind(2, root).run();
   set.bind(1, "indexed_at").bind(2, std::to_string(now)).run();
   set.bind(1, "indexer_version").bind(2, SKELTON_VERSION).run();
   set.bind(1, "exclude_tests").bind(2, excludeTests ? "1" : "0").run();
   set.bind(1, "extractor_version").bind(2, std::to_string(kExtractorVersion)).run();
+  set.bind(1, "module_config").bind(2, moduleConfig).run();
 }
 
 
@@ -217,7 +219,9 @@ IndexSummary runIndex(const Options& options) {
 
   Database db(summary.dbPath);
   db.ensureSchema();
-  const auto files = walkProject(root, IgnoreRules::load(root, options.excludeTests));
+  std::vector<std::string> configFiles;
+  const auto files = walkProject(root, IgnoreRules::load(root, options.excludeTests), &configFiles);
+  const ModuleConfig moduleConfig = loadModuleConfig(root, configFiles);
   summary.filesScanned = static_cast<std::int64_t>(files.size());
   Progress progress(options.progress);
   progress.report("scan", files.size(), files.size());
@@ -232,14 +236,16 @@ IndexSummary runIndex(const Options& options) {
   runJobs(jobs, options.threads, progress);
   const std::int64_t now = unixNow();
   progress.report("save", 0, 1);
-  const ChangePlan plan = planLinkUpdate(db, jobs, stored, present, reparseAll);
-  // Links only change when files do: skip the project-wide pass on a no-op run.
-  if (applyJobs(db, jobs, stored, present, now, summary)) {
+  // A new tsconfig/package.json can send any import elsewhere: all links are redone.
+  const bool configChanged = readMeta(db, "module_config") != moduleConfig.fingerprint;
+  const ChangePlan plan = planLinkUpdate(db, jobs, stored, present, reparseAll || configChanged);
+  // Links only change when files or the module configuration do: skip them on a no-op run.
+  if (applyJobs(db, jobs, stored, present, now, summary) || configChanged) {
     progress.report("links", 0, 1);
-    if (plan.snapshot) updateLinks(db, *plan.snapshot, plan.changedPaths);
-    else resolveEdges(db);
+    if (plan.snapshot) updateLinks(db, *plan.snapshot, plan.changedPaths, moduleConfig);
+    else resolveEdges(db, moduleConfig);
   }
-  writeMeta(db, toUtf8(root), options.excludeTests, now);
+  writeMeta(db, toUtf8(root), options.excludeTests, now, moduleConfig.fingerprint);
   tx.commit();
 
   summary.filesWithErrors = countRows(db, "SELECT COUNT(*) FROM files WHERE has_errors = 1");

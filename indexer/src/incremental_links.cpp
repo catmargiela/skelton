@@ -78,7 +78,8 @@ LinkSnapshot snapshotLinks(Database& db, const std::vector<std::int64_t>& change
   return s;
 }
 
-void updateLinks(Database& db, const LinkSnapshot& before, const std::vector<std::string>& changedPaths) {
+void updateLinks(Database& db, const LinkSnapshot& before, const std::vector<std::string>& changedPaths,
+                 const ModuleConfig& config) {
   std::unordered_set<std::int64_t> affected = before.dependents;  // ids of unchanged files: stable
   std::map<std::string, std::string> symbols;
   {
@@ -111,7 +112,7 @@ void updateLinks(Database& db, const LinkSnapshot& before, const std::vector<std
   }
   const auto total = static_cast<std::size_t>(countFiles(db));
   if (total > kSmallProject && affected.size() * kFullPassShare > total) {
-    resolveEdges(db);
+    resolveEdges(db, config);
     return;
   }
   db.exec("CREATE TEMP TABLE IF NOT EXISTS affected_files(id INTEGER PRIMARY KEY)");
@@ -120,7 +121,7 @@ void updateLinks(Database& db, const LinkSnapshot& before, const std::vector<std
     Statement insert = db.prepare("INSERT INTO temp.affected_files(id) VALUES (?)");
     for (const std::int64_t id : affected) insert.bind(1, id).run();
   }
-  if (!resolveEdgesOf(db, before.inheritance)) resolveEdges(db);
+  if (!resolveEdgesOf(db, before.inheritance, config)) resolveEdges(db, config);
   db.exec("DELETE FROM temp.affected_files");
 }
 

@@ -37,7 +37,7 @@ struct Lookup {
 
 class Resolver {
  public:
-  explicit Resolver(GraphData& g) : g_(g), modules_(buildPathIndex(g)) {}
+  Resolver(GraphData& g, const ModuleConfig& config) : g_(g), modules_(buildPathIndex(g), config) {}
 
   EdgeMap run() {
     resolveImports();
@@ -282,14 +282,14 @@ InheritanceSet inheritanceOf(Database& db, const EdgeMap& edges) {
 
 }  // namespace
 
-void resolveEdges(Database& db) {
+void resolveEdges(Database& db, const ModuleConfig& config) {
   GraphData data = loadGraphData(db);
-  writeEdgeChanges(db, kAllEdges, Resolver(data).run());
+  writeEdgeChanges(db, kAllEdges, Resolver(data, config).run());
 }
 
-bool resolveEdgesOf(Database& db, const InheritanceSet& before) {
+bool resolveEdgesOf(Database& db, const InheritanceSet& before, const ModuleConfig& config) {
   GraphData data = loadGraphData(db, true);
-  EdgeMap edges = Resolver(data).run();
+  EdgeMap edges = Resolver(data, config).run();
   if (inheritanceOf(db, edges) != before) return false;
   std::unordered_set<std::int64_t> affected;
   {

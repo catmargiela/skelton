@@ -87,6 +87,8 @@ add_executable(skelton-indexer
   src/database.cpp
   src/store.cpp
   src/module_resolver.cpp
+  src/module_config.cpp
+  src/json_reader.cpp
   src/resolver_data.cpp
   src/resolver.cpp
   src/incremental_links.cpp

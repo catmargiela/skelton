@@ -5,7 +5,8 @@
 // through re-exports), or when its name is declared differently by the changed files (lookups
 // by name across the project). Those files are re-resolved;
 // every other link stays as it is. Cases this reasoning does not cover fall back to a full pass:
-// files added or removed (imports may point elsewhere), a changed inheritance, or so many
+// files added or removed or a changed tsconfig/package.json (imports may point elsewhere), a
+// changed inheritance, or so many
 // affected files that a full pass costs about the same.
 #pragma once
 
@@ -31,6 +32,7 @@ struct LinkSnapshot {
 LinkSnapshot snapshotLinks(Database& db, const std::vector<std::int64_t>& changedFileIds);
 
 // After the changed files (given by path) were rewritten. Use inside the same transaction.
-void updateLinks(Database& db, const LinkSnapshot& before, const std::vector<std::string>& changedPaths);
+void updateLinks(Database& db, const LinkSnapshot& before, const std::vector<std::string>& changedPaths,
+                 const ModuleConfig& config);
 
 }  // namespace skelton

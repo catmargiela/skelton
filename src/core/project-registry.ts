@@ -3,7 +3,7 @@
  * between them. One small JSON file in the user's settings folder; nothing leaves the machine.
  */
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
@@ -58,7 +58,12 @@ function save(projects: KnownProject[]): void {
   const file = registryPath();
   const temp = `${file}.${process.pid}.tmp`;
   writeFileSync(temp, `${JSON.stringify({ version: 1, projects } satisfies RegistryFile, null, 2)}\n`);
-  renameSync(temp, file); // never a half-written list, even if two skelton run at once
+  try {
+    renameSync(temp, file); // never a half-written list (two runs at once may still drop one update)
+  } catch (error) {
+    rmSync(temp, { force: true }); // Windows: the list may be held open by another program
+    throw error;
+  }
 }
 
 /** Adds or refreshes a project after it has been analysed. */
@@ -67,6 +72,19 @@ export function rememberProject(rootArg: string): KnownProject {
   const project: KnownProject = { id: projectId(root), name: path.basename(root), root, lastSeen: new Date().toISOString() };
   save([project, ...listProjects().filter((p) => p.id !== project.id)]);
   return project;
+}
+
+/**
+ * Same, for callers whose real work (the analysis) is already done: a settings folder that
+ * cannot be written must not turn that into a failure. Returns the problem, if any.
+ */
+export function tryRememberProject(root: string): string | null {
+  try {
+    rememberProject(root);
+    return null;
+  } catch (error) {
+    return `liste des projets non mise à jour (${(error as Error).message})`;
+  }
 }
 
 export function forgetProject(id: string): boolean {

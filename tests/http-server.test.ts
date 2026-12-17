@@ -132,6 +132,25 @@ describe("web app server", () => {
     assert.equal((await send(port, "PUT", "/api/projet")).status, 405);
   });
 
+  it("refuses project changes coming from another site", async () => {
+    const fromElsewhere = (headers: Record<string, string>) =>
+      new Promise<number>((resolve, reject) => {
+        const req = request(
+          { host: "127.0.0.1", port, path: "/api/projets", method: "POST",
+            headers: { host: `127.0.0.1:${port}`, "content-type": "application/json", ...headers } },
+          (res) => {
+            res.resume();
+            resolve(res.statusCode ?? 0);
+          },
+        );
+        req.on("error", reject);
+        req.end(JSON.stringify({ chemin: root }));
+      });
+    assert.equal(await fromElsewhere({ "sec-fetch-site": "cross-site" }), 403);
+    assert.equal(await fromElsewhere({ origin: "https://evil.example" }), 403);
+    assert.equal(await fromElsewhere({ origin: "null" }), 403);
+  });
+
   it("answers API errors in JSON, in French", async () => {
     const missing = await get(port, "/api/element?id=99999999");
     assert.equal(missing.status, 404);

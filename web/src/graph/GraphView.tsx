@@ -78,7 +78,8 @@ function handleMapKey(
   if (key === "+" || key === "=") void camera.zoomIn({ duration });
   else if (key === "-") void camera.zoomOut({ duration });
   else if (key === "0") void camera.reset({ duration });
-  else if (key === "n" || key === "p" || key === "Enter") onSelect(nextFile(data, v, walk, key === "p" ? -1 : 1));
+  else if (key === "n" || key === "p") onSelect(nextFile(data, v, walk, key === "p" ? -1 : 1));
+  else if (key === "Enter" && v.selected === null) onSelect(nextFile(data, v, walk, 1));
   else return false;
   return true;
 }
@@ -156,6 +157,12 @@ export function GraphView({ data, selected, hiddenFolders, theme, onSelect }: Gr
       settings: { labelDensity: 0.6, labelRenderedSizeThreshold: 7, hideEdgesOnMove: graph.size > 20000, minCameraRatio: 0.02, maxCameraRatio: 4 },
     });
     instance.on("clickNode", ({ node }) => select.current(node));
+    // The map area also changes size without the window resizing (phone panel opening).
+    const resizer = new ResizeObserver(() => {
+      instance.resize();
+      instance.refresh();
+    });
+    resizer.observe(container.current);
     instance.on("clickStage", () => select.current(null));
     sigma.current = instance;
 
@@ -169,6 +176,7 @@ export function GraphView({ data, selected, hiddenFolders, theme, onSelect }: Gr
     }, layoutDuration(graph.order));
     return () => {
       window.clearTimeout(timer);
+      resizer.disconnect();
       layout.kill();
       instance.kill();
       sigma.current = null;
@@ -191,8 +199,9 @@ export function GraphView({ data, selected, hiddenFolders, theme, onSelect }: Gr
 
   const onKeyDown = (e: React.KeyboardEvent) => {
     const instance = sigma.current;
-    if (!instance) return;
-    if (handleMapKey(e.key, instance, data, view.current, walk.current, select.current)) e.preventDefault();
+    // Ctrl / Cmd / Alt combinations belong to the browser (zoom, Back, print…).
+    if (!instance || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (handleMapKey(e.key.length === 1 ? e.key.toLowerCase() : e.key, instance, data, view.current, walk.current, select.current)) e.preventDefault();
   };
 
   const help = useId();

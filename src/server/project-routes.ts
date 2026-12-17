@@ -16,6 +16,9 @@ import { HttpError } from "./http-error.ts";
 
 const MAX_BODY = 10_000;
 
+/** One analysis at a time from the web app: a second click must not start a second one. */
+let analysing = false;
+
 function entry(project: KnownProject, defaultId: string): ProjectEntry {
   return { ...project, state: projectState(project), isDefault: project.id === defaultId };
 }
@@ -58,7 +61,13 @@ export async function addProject(req: IncomingMessage, defaultRoot: string): Pro
   if (typeof chemin !== "string" || chemin.trim() === "") throw new HttpError(400, "Indique le chemin du dossier du projet.");
   const root = path.resolve(chemin.trim());
   if (!existsSync(root) || !statSync(root).isDirectory()) throw new HttpError(400, `Dossier introuvable : ${root}`);
-  await runIndexer(root);
+  if (analysing) throw new HttpError(409, "Une autre analyse est en cours : attends qu'elle se termine.");
+  analysing = true;
+  try {
+    await runIndexer(root);
+  } finally {
+    analysing = false;
+  }
   const project = rememberProject(root);
   try {
     ensureGitignored(root);

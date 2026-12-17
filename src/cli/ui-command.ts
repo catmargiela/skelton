@@ -8,7 +8,7 @@ import path from "node:path";
 import { SkeltonError } from "../core/errors.ts";
 import { ensureGitignored } from "../core/gitignore.ts";
 import { runIndexer } from "../core/indexer.ts";
-import { rememberProject } from "../core/project-registry.ts";
+import { tryRememberProject } from "../core/project-registry.ts";
 import { startAppServer } from "../server/http-server.ts";
 
 export const DEFAULT_PORT = 4747;
@@ -40,7 +40,8 @@ export async function uiCommand(root: string, port: number, open: boolean): Prom
   }
   console.log("Mise à jour du plan du projet…");
   await runIndexer(root);
-  rememberProject(root);
+  const listProblem = tryRememberProject(root);
+  if (listProblem) console.log(`Attention : ${listProblem}.`);
   try {
     ensureGitignored(root);
   } catch (error) {

@@ -1,5 +1,5 @@
 /** The whole page: which project, what is selected (kept in the address), the three columns. */
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import type { NodeInfo } from "../../src/shared/api-types.ts";
 import { findElement } from "./api.ts";
@@ -31,19 +31,24 @@ function useShortcut(key: string, action: () => void): void {
   }, [key, action]);
 }
 
-/** Selects what the address names (on load and with Back/Forward), once the project is loaded. */
-function useAddressSelection(data: ProjectData | null, select: (node: NodeInfo | null) => void): void {
+/**
+ * Selects what the address names, once its project is loaded: on load and after each
+ * Back/Forward (`visit` changes). Answers to an older visit or another project are dropped.
+ */
+function useAddressSelection(data: ProjectData | null, visit: number, select: (node: NodeInfo | null) => void): void {
   useEffect(() => {
-    if (!data) return;
-    const apply = () => {
-      const { fichier, nom } = currentViewState();
-      if (!fichier) return select(null);
-      findElement(data.projet, fichier, nom).then(select, () => select(null));
+    const address = currentViewState();
+    if (!data || data.projet !== (address.projet ?? "")) return;
+    if (!address.fichier) return select(null);
+    let current = true;
+    findElement(data.projet, address.fichier, address.nom).then(
+      (node) => current && select(node),
+      () => current && select(null),
+    );
+    return () => {
+      current = false;
     };
-    apply();
-    window.addEventListener("popstate", apply);
-    return () => window.removeEventListener("popstate", apply);
-  }, [data, select]);
+  }, [data, visit, select]);
 }
 
 function Message({ title, children }: { title: string; children?: React.ReactNode }) {
@@ -64,20 +69,27 @@ export function App() {
   const [selection, setSelection] = useState<Selection | null>(null);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [visit, setVisit] = useState(0); // counts Back/Forward moves
   const { data, error } = useProjectData(projet);
+  const projetRef = useRef(projet);
+  projetRef.current = projet;
 
+  // The only popstate listener: project and folders from the address; the selection follows.
   useEffect(() => {
     const onPop = () => {
       const state = currentViewState();
-      setProjet(state.projet ?? "");
+      const next = state.projet ?? "";
+      if (next !== projetRef.current) setSelection(null); // never show an element of another project
+      setProjet(next);
       setHiddenFolders(new Set(state.masques));
+      setVisit((v) => v + 1);
     };
     window.addEventListener("popstate", onPop);
     return () => window.removeEventListener("popstate", onPop);
   }, []);
 
   const showSelection = useCallback((node: ElementRef | null) => setSelection(node ? { node } : null), []);
-  useAddressSelection(data, showSelection);
+  useAddressSelection(data, visit, showSelection);
 
   /** Opening an element is a step in the history: Back returns to the previous one. */
   const open = useCallback(
@@ -146,7 +158,7 @@ export function App() {
         </button>
         <button type="button" onClick={openPalette} className="text-sm text-muted dark:text-ash">Chercher</button>
       </div>
-      <div className={`${menuOpen ? "fixed inset-0 top-11 z-10 flex" : "hidden"} md:static md:flex`}>
+      <div className={`${menuOpen ? "flex min-h-0 flex-1" : "hidden"} md:static md:flex md:flex-none`}>
         <Sidebar
           projet={projet}
           onSwitchProject={(id) => {
@@ -163,7 +175,7 @@ export function App() {
         />
       </div>
       {/* On a phone the panel covers the bottom of the screen: the map stops above it. */}
-      <main className={`relative min-h-0 min-w-0 flex-1 ${selection ? "mb-[55vh] md:mb-0" : ""}`}>
+      <main className={`relative min-h-0 min-w-0 flex-1 ${selection ? "mb-[55vh] md:mb-0" : ""} ${menuOpen ? "hidden md:block" : ""}`}>
         {data.map.files.length === 0 ? (
           <p className="grid h-full place-items-center px-8 text-center text-muted dark:text-ash">
             Aucun fichier TypeScript ou JavaScript trouvé dans ce dossier.

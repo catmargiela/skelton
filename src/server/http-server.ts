@@ -120,10 +120,33 @@ function serveStatic(webDir: string, url: URL, res: ServerResponse): void {
   res.end(body);
 }
 
+/**
+ * Changes only from the app's own page. Browsers say where a request comes from
+ * (Sec-Fetch-Site, Origin); a second barrier next to the JSON-only body.
+ */
+function requireSameOrigin(req: IncomingMessage): void {
+  const site = req.headers["sec-fetch-site"];
+  if (site !== undefined && site !== "same-origin") throw new HttpError(403, "Requête refusée : elle ne vient pas de skelton.");
+  const origin = req.headers.origin;
+  if (origin !== undefined && !ALLOWED_HOSTS.has(hostOf(origin))) {
+    throw new HttpError(403, "Requête refusée : elle ne vient pas de skelton.");
+  }
+}
+
+/** "http://127.0.0.1:4747" -> "127.0.0.1"; anything unreadable ("null") -> "". */
+function hostOf(origin: string): string {
+  try {
+    return new URL(origin).hostname;
+  } catch {
+    return "";
+  }
+}
+
 /** /api/projets accepts GET, POST (add) and DELETE (forget); everything else is read-only. */
 async function route(options: AppServerOptions, req: IncomingMessage, url: URL, res: ServerResponse): Promise<void> {
   const method = req.method ?? "GET";
   if (url.pathname === "/api/projets") {
+    if (method !== "GET") requireSameOrigin(req);
     if (method === "GET") return sendJson(res, 200, listEntries(options.root));
     if (method === "POST") return sendJson(res, 201, await addProject(req, options.root));
     if (method === "DELETE") return sendJson(res, 200, removeProject(url, options.root));

@@ -98,14 +98,19 @@ export function GraphView({ data, selected, hiddenFolders, theme, onSelect }: Gr
     const neighbours = new Set<string>();
     if (selected && data.graph.hasNode(selected)) data.graph.forEachNeighbor(selected, (n) => neighbours.add(n));
     view.current = { selected, neighbours, hiddenFolders, theme };
-    const instance = sigma.current;
-    if (!instance) return;
-    instance.refresh();
-    if (selected && data.graph.hasNode(selected)) {
-      const point = instance.getNodeDisplayData(selected);
-      if (point) void instance.getCamera().animate({ x: point.x, y: point.y, ratio: Math.min(instance.getCamera().getState().ratio, 0.6) }, { duration: 450 });
-    }
+    sigma.current?.refresh();
   }, [data, selected, hiddenFolders, theme]);
+
+  // The camera moves only when the selection changes, not when a folder is hidden or the theme switches.
+  useEffect(() => {
+    const instance = sigma.current;
+    if (!instance || !selected || !data.graph.hasNode(selected)) return;
+    const point = instance.getNodeDisplayData(selected);
+    if (!point) return;
+    const camera = instance.getCamera();
+    const duration = matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 450;
+    void camera.animate({ x: point.x, y: point.y, ratio: Math.min(camera.getState().ratio, 0.6) }, { duration });
+  }, [data, selected]);
 
   return (
     <div

@@ -16,9 +16,17 @@ function useProject(): { data: Loaded | null; error: string | null } {
   const [data, setData] = useState<Loaded | null>(null);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
+    let cancelled = false;
     Promise.all([fetchSummary(), fetchMap()])
-      .then(([summary, map]) => setData({ summary, map }))
-      .catch((e: unknown) => setError(e instanceof Error ? e.message : String(e)));
+      .then(([summary, map]) => {
+        if (!cancelled) setData({ summary, map });
+      })
+      .catch((e: unknown) => {
+        if (!cancelled) setError(e instanceof Error ? e.message : String(e));
+      });
+    return () => {
+      cancelled = true;
+    };
   }, []);
   return { data, error };
 }
@@ -63,6 +71,8 @@ export function App() {
     setElementId(key === null ? null : Number(key));
   }, []);
 
+  const closePanel = useCallback(() => selectFile(null), [selectFile]);
+
   const toggleFolder = useCallback((name: string) => {
     setHiddenFolders((current) => {
       const next = new Set(current);
@@ -106,7 +116,7 @@ export function App() {
           <GraphView data={projectGraph} selected={selectedFile} hiddenFolders={hiddenFolders} theme={theme} onSelect={selectFile} />
         )}
       </main>
-      {elementId !== null && <DetailPanel elementId={elementId} onOpen={open} onClose={() => selectFile(null)} />}
+      {elementId !== null && <DetailPanel elementId={elementId} onOpen={open} onClose={closePanel} />}
       {paletteOpen && <CommandPalette onPick={open} onClose={() => setPaletteOpen(false)} />}
     </div>
   );

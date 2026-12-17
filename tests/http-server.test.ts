@@ -77,6 +77,7 @@ describe("web app server", () => {
     const detail = await getJson<NodeDetail>(port, `/api/element?id=${add?.id}`);
     assert.equal(detail.parent?.kind, "file");
     assert.deepEqual(detail.incoming.map((l) => l.node.qualifiedName).sort(), ["UserService.total", "double"]);
+    assert.equal(detail.incomingTotal, 2);
     assert.deepEqual(await getJson<NodeInfo[]>(port, "/api/chercher?q="), []);
   });
 
@@ -93,6 +94,22 @@ describe("web app server", () => {
     assert.equal(page.status, 200);
     assert.match(page.type, /text\/html/);
     assert.match(page.body, /<title>skelton<\/title>/);
+  });
+
+  it("answers 400 to a malformed address and 404 to a missing script", async () => {
+    assert.equal((await get(port, "/%E0%A4%A")).status, 400);
+    assert.equal((await get(port, "/assets/absent.js")).status, 404);
+  });
+
+  it("sends the page with a strict content policy", async () => {
+    const reply = await new Promise<string>((resolve, reject) => {
+      request({ host: "127.0.0.1", port, path: "/" }, (res) => {
+        res.resume();
+        resolve(String(res.headers["content-security-policy"]));
+      }).on("error", reject).end();
+    });
+    assert.match(reply, /default-src 'self'/);
+    assert.doesNotMatch(reply, /script-src[^;]*unsafe/);
   });
 
   it("refuses other host names and paths outside the app", async () => {

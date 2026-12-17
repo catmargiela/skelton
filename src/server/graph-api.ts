@@ -75,6 +75,12 @@ function linked(db: DatabaseSync, id: number, direction: "incoming" | "outgoing"
   });
 }
 
+function countLinks(db: DatabaseSync, id: number, direction: "incoming" | "outgoing"): number {
+  const near = direction === "incoming" ? "target_id" : "source_id";
+  const row = db.prepare(`SELECT COUNT(*) AS n FROM edges WHERE ${near} = ? AND kind <> 'contains'`).get(id);
+  return Number(row?.["n"] ?? 0);
+}
+
 export function nodeDetail(db: DatabaseSync, id: number): NodeDetail | null {
   const node = nodeById(db, id);
   if (!node) return null;
@@ -85,6 +91,8 @@ export function nodeDetail(db: DatabaseSync, id: number): NodeDetail | null {
     heritage: heritageOf(db, id),
     incoming: linked(db, id, "incoming"),
     outgoing: linked(db, id, "outgoing"),
+    incomingTotal: countLinks(db, id, "incoming"),
+    outgoingTotal: countLinks(db, id, "outgoing"),
   };
 }
 

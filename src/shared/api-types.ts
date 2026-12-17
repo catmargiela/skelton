@@ -61,6 +61,8 @@ export interface NodeDetail {
   parent: NodeInfo | null;
   children: NodeInfo[];
   heritage: { kind: string; node: NodeInfo }[];
-  incoming: LinkedNode[]; // who uses / imports it
+  incoming: LinkedNode[]; // who uses / imports it (the first ones if there are many)
   outgoing: LinkedNode[]; // what it uses / imports
+  incomingTotal: number;  // all of them, even when the lists are cut
+  outgoingTotal: number;
 }

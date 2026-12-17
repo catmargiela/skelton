@@ -89,9 +89,19 @@ function serveApi(root: string, url: URL, res: ServerResponse): void {
 /** A file of the built app; unknown paths get index.html (the app reads its state from the URL). */
 function serveStatic(webDir: string, url: URL, res: ServerResponse): void {
   const base = path.resolve(webDir);
-  let file = path.resolve(base, `.${decodeURIComponent(url.pathname)}`);
+  let decoded: string;
+  try {
+    decoded = decodeURIComponent(url.pathname);
+  } catch {
+    throw new HttpError(400, "Adresse mal formée.");
+  }
+  let file = path.resolve(base, `.${decoded}`);
   if (file !== base && !file.startsWith(base + path.sep)) throw new HttpError(403, "Chemin refusé.");
-  if (!existsSync(file) || !statSync(file).isFile()) file = path.join(base, "index.html");
+  if (!existsSync(file) || !statSync(file).isFile()) {
+    // A missing script or style is an error; any other address is a page of the app.
+    if (url.pathname.startsWith("/assets/")) throw new HttpError(404, "Fichier introuvable.");
+    file = path.join(base, "index.html");
+  }
   if (!existsSync(file)) {
     throw new HttpError(500, "Application web absente : lance « npm run build:web ».");
   }
@@ -101,6 +111,10 @@ function serveStatic(webDir: string, url: URL, res: ServerResponse): void {
     "content-type": CONTENT_TYPES[path.extname(file)] ?? "application/octet-stream",
     "cache-control": immutable ? "public, max-age=31536000, immutable" : "no-cache",
     "x-content-type-options": "nosniff",
+    "referrer-policy": "no-referrer",
+    // Everything comes from this server; the layout worker is a blob:, React sets inline styles.
+    "content-security-policy":
+      "default-src 'self'; script-src 'self'; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'",
   });
   res.end(body);
 }

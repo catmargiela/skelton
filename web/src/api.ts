@@ -5,6 +5,7 @@ async function getJson<T>(url: string, signal?: AbortSignal): Promise<T> {
   const res = await fetch(url, signal ? { signal } : {});
   const body = (await res.json().catch(() => null)) as { erreur?: string } | null;
   if (!res.ok) throw new Error(body?.erreur ?? `Le serveur skelton a répondu ${res.status}.`);
+  if (body === null) throw new Error("Réponse illisible du serveur skelton : relance « skelton ui ».");
   return body as T;
 }
 

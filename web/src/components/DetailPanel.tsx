@@ -1,5 +1,5 @@
 /** Right column: the selected element, what it contains, and what it is linked to. */
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import type { LinkedNode, NodeDetail, NodeInfo } from "../../../src/shared/api-types.ts";
 import { fetchDetail } from "../api.ts";
@@ -30,10 +30,22 @@ function ElementButton({ node, onOpen, note }: { node: NodeInfo; onOpen: (n: Nod
 }
 
 /** Links grouped by what they mean ("Appelé par", "Importe"…); supposed links say so. */
-function LinkGroups({ links, direction, onOpen }: { links: LinkedNode[]; direction: "incoming" | "outgoing"; onOpen: (n: NodeInfo) => void }) {
+interface LinkGroupsProps {
+  links: LinkedNode[];
+  total: number;
+  direction: "incoming" | "outgoing";
+  onOpen: (n: NodeInfo) => void;
+}
+
+function LinkGroups({ links, total, direction, onOpen }: LinkGroupsProps) {
   const groups = new Map<string, LinkedNode[]>();
   for (const link of links) groups.set(link.kind, [...(groups.get(link.kind) ?? []), link]);
-  return [...groups.entries()].map(([kind, items]) => (
+  const cut = total > links.length && (
+    <p className="mt-2 text-sm text-muted dark:text-ash">
+      Seuls les {links.length} premiers liens sur {total} sont montrés.
+    </p>
+  );
+  const sections = [...groups.entries()].map(([kind, items]) => (
     <section key={`${direction}-${kind}`} className="mt-5">
       <h3 className="mb-1 font-semibold">
         {linkLabel(kind, direction)} <span className="font-normal text-muted dark:text-ash">({items.length})</span>
@@ -47,11 +59,19 @@ function LinkGroups({ links, direction, onOpen }: { links: LinkedNode[]; directi
       </ul>
     </section>
   ));
+  return (
+    <>
+      {sections}
+      {cut}
+    </>
+  );
 }
 
 export function DetailPanel({ elementId, onOpen, onClose }: DetailPanelProps) {
   const [detail, setDetail] = useState<NodeDetail | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const panel = useRef<HTMLElement>(null);
+  const title = useRef<HTMLHeadingElement>(null);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -65,9 +85,28 @@ export function DetailPanel({ elementId, onOpen, onClose }: DetailPanelProps) {
   }, [elementId]);
 
   const node = detail?.node.id === elementId ? detail.node : null;
+
+  // A new element: back to the top, and keyboard focus on its name (the clicked link is gone).
+  useEffect(() => {
+    if (!node) return;
+    panel.current?.scrollTo({ top: 0 });
+    title.current?.focus();
+  }, [node]);
+
+  // Escape closes the panel, unless the search dialog is open (it handles its own Escape).
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !document.querySelector("dialog[open]")) onClose();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
+
   return (
     <aside
+      ref={panel}
       aria-label="Détail de l'élément choisi"
+      aria-busy={!node && !error}
       className="flex h-full w-96 shrink-0 flex-col overflow-y-auto border-l border-rule bg-sheet px-5 py-5 dark:border-seam dark:bg-plate"
     >
       <div className="flex items-start justify-between gap-3">
@@ -76,10 +115,10 @@ export function DetailPanel({ elementId, onOpen, onClose }: DetailPanelProps) {
           Fermer
         </button>
       </div>
-      {error && <p className="mt-4 text-sm">{error}</p>}
+      {error && <p role="alert" className="mt-4 text-sm">{error}</p>}
       {node && detail && (
         <>
-          <h2 className="mt-1 break-words text-xl font-bold">{node.kind === "file" ? node.path.split("/").pop() : node.qualifiedName}</h2>
+          <h2 ref={title} tabIndex={-1} className="mt-1 break-words text-xl font-bold focus:outline-none">{node.kind === "file" ? node.path.split("/").pop() : node.qualifiedName}</h2>
           <p className="mt-1 break-all text-sm text-muted dark:text-ash">
             {node.path}, {node.kind === "file" ? `${node.endLine} lignes` : lines(node)}
           </p>
@@ -107,9 +146,9 @@ export function DetailPanel({ elementId, onOpen, onClose }: DetailPanelProps) {
               </ul>
             </section>
           )}
-          <LinkGroups links={detail.outgoing} direction="outgoing" onOpen={onOpen} />
-          <LinkGroups links={detail.incoming} direction="incoming" onOpen={onOpen} />
-          {detail.incoming.length === 0 && node.kind !== "file" && (
+          <LinkGroups links={detail.outgoing} total={detail.outgoingTotal} direction="outgoing" onOpen={onOpen} />
+          <LinkGroups links={detail.incoming} total={detail.incomingTotal} direction="incoming" onOpen={onOpen} />
+          {detail.incomingTotal === 0 && node.kind !== "file" && (
             <p className="mt-5 text-sm text-muted dark:text-ash">
               Rien dans le projet ne l'utilise : c'est peut-être un point d'entrée, ou du code appelé autrement.
             </p>

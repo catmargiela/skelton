@@ -156,3 +156,16 @@ export function heritageOf(db: DatabaseSync, id: number): { kind: string; node: 
     .all(id)
     .map((row) => ({ kind: String(row["edge_kind"]), node: toNode(row) }));
 }
+
+/** Several nodes at once, by id. */
+export function nodesByIds(db: DatabaseSync, ids: readonly number[]): Map<number, NodeInfo> {
+  const result = new Map<number, NodeInfo>();
+  for (let i = 0; i < ids.length; i += 500) {
+    const chunk = ids.slice(i, i + 500);
+    const rows = db
+      .prepare(`SELECT ${NODE_COLUMNS} FROM ${NODE_FROM} WHERE n.id IN (${chunk.map(() => "?").join(",")})`)
+      .all(...chunk);
+    for (const row of rows) result.set(Number(row["id"]), toNode(row));
+  }
+  return result;
+}

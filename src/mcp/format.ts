@@ -41,3 +41,31 @@ export function nodeLine(node: NodeInfo, options: LineOptions = {}): string {
   const where = options.inFile ? `l.${lines(node)}` : location(node);
   return `[${frenchKind(node.kind)}] ${signature}${ownerTag} — ${where}${exportTag(node)}`;
 }
+
+/** Shortest useful label: "[fonction] UserService.total — src/services/user-service.ts:22-25". */
+export function shortLine(node: NodeInfo): string {
+  if (node.kind === "file") return `[fichier] ${node.path}`;
+  return `[${frenchKind(node.kind)}] ${node.qualifiedName} — ${location(node)}`;
+}
+
+/** Name only, for compact lists: "UserService.total", or the path of a file. */
+export function shortName(node: NodeInfo): string {
+  return node.kind === "file" ? node.path : node.qualifiedName;
+}
+
+const EDGE_VERBS: Record<string, string> = {
+  calls: "appelle",
+  instantiates: "crée",
+  renders: "affiche",
+  extends: "hérite de",
+  implements: "implémente",
+  imports: "importe",
+};
+
+export function edgeVerb(kind: string): string {
+  return EDGE_VERBS[kind] ?? kind;
+}
+
+export function confidenceLabel(confidence: string): string {
+  return confidence === "INFERRED" ? "DÉDUIT" : "EXTRAIT";
+}

@@ -4,13 +4,14 @@
 appelle qui. Ce plan sert à deux choses :
 
 - **à Claude Code**, pour trouver le bon morceau de code en une ou deux questions au lieu
-  d'ouvrir les fichiers un par un (bientôt, étape 3) ;
+  d'ouvrir les fichiers un par un ;
 - **à toi**, pour comprendre ton projet d'un coup d'œil dans une page web (étape 5).
 
 Tout se passe sur ton ordinateur : aucune IA, aucun envoi sur Internet, aucun coût.
 
-> État actuel : **étape 2 sur 10**. L'analyse des projets TypeScript / JavaScript fonctionne,
-> avec les commandes `index` et `status`. Le reste arrive étape par étape.
+> État actuel : **étape 3 sur 10**. L'analyse des projets TypeScript / JavaScript fonctionne
+> (`index`, `status`) et Claude Code peut interroger le plan (`connect`). Le reste arrive étape
+> par étape.
 
 ## Ce qu'il faut sur ton ordinateur
 
@@ -68,6 +69,25 @@ Base de données : 108 Ko
 Changements depuis : aucun, l'index est à jour
 ```
 
+### Brancher skelton sur Claude Code
+
+```
+npm run skelton -- connect
+```
+
+C'est tout : dans **chaque** projet où tu ouvres Claude Code, skelton met le plan à jour au
+démarrage et Claude Code peut lui poser trois questions :
+
+| Outil | Ce qu'il répond |
+|---|---|
+| `chercher` | « Où est le code qui parle de… ? » — les éléments dont le nom ou le commentaire correspond |
+| `definition` | « Montre-moi cette fonction » — sa signature, sa doc, qui l'utilise, un extrait du code |
+| `fichier_resume` | « Que contient ce fichier ? » — son plan, ses imports, qui l'importe |
+
+Les réponses sont courtes (environ 2 000 tokens au plus par défaut) : Claude Code peut demander
+plus s'il en a besoin. Vérifier que c'est branché : `claude mcp list`.
+Pour débrancher : `npm run skelton -- disconnect`.
+
 ### Options
 
 | Option | Effet |
@@ -75,6 +95,7 @@ Changements depuis : aucun, l'index est à jour
 | `--exclude-tests` | Ignore les fichiers de tests (`*.test.ts`, `*.spec.ts`, dossiers `tests/`, `__tests__/`…) |
 | `--json` | Donne le résultat en JSON (pour d'autres programmes) |
 | `--threads 4` | Limite le nombre de cœurs du processeur utilisés |
+| `--scope local` | (`connect`) Branche skelton seulement pour le dossier où tu lances la commande |
 
 ### Exclure des dossiers
 
@@ -110,7 +131,7 @@ les fichiers `.d.ts` et `.min.js`, et tout ce que liste le `.gitignore` du proje
 
 - `indexer/` : l'analyseur en C++ (tree-sitter + SQLite). `skelton-indexer extract <fichier>`
   montre ce qu'il trouve dans un fichier.
-- `src/` : la commande `skelton` en TypeScript.
+- `src/cli/` : la commande `skelton` ; `src/mcp/` : le serveur MCP et ses outils.
 - `npm test` lance les tests, `npm run typecheck` vérifie les types.
 - La compilation et les tests tournent automatiquement sur Windows, macOS et Linux à chaque
   envoi sur GitHub (`.github/workflows/ci.yml`).

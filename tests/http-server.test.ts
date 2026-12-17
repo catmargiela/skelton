@@ -2,16 +2,15 @@
  * The local server of the web app: API answers, static files, and its safety checks.
  */
 import assert from "node:assert/strict";
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { appendFileSync, mkdtempSync, writeFileSync } from "node:fs";
 import { request } from "node:http";
-import type { AddressInfo, Server } from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { after, before, describe, it } from "node:test";
 
 import { runIndexer } from "../src/core/indexer.ts";
 import { rememberProject } from "../src/core/project-registry.ts";
-import { startAppServer } from "../src/server/http-server.ts";
+import { type AppServer, startAppServer } from "../src/server/http-server.ts";
 import type { NodeDetail, NodeInfo, ProjectEntry, ProjectMap, ProjectSummary } from "../src/shared/api-types.ts";
 import { copyFixture } from "./helpers.ts";
 
@@ -58,7 +57,7 @@ async function getJson<T>(port: number, pathname: string): Promise<T> {
 }
 
 describe("web app server", () => {
-  let server: Server;
+  let server: AppServer;
   let port = 0;
   let root = "";
 
@@ -69,9 +68,9 @@ describe("web app server", () => {
     const webDir = mkdtempSync(path.join(os.tmpdir(), "skelton-web-"));
     writeFileSync(path.join(webDir, "index.html"), "<!doctype html><title>skelton</title>");
     server = await startAppServer({ root, webDir }, 0);
-    port = (server.address() as AddressInfo).port;
+    port = server.port;
   });
-  after(() => new Promise<void>((resolve) => server.close(() => resolve())));
+  after(() => server.close());
 
   it("summarises the project", async () => {
     const summary = await getJson<ProjectSummary>(port, "/api/projet");
@@ -130,6 +129,34 @@ describe("web app server", () => {
     const opened = list.find((p) => p.isDefault);
     assert.equal((await send(port, "DELETE", `/api/projets?projet=${opened?.id}`)).status, 400);
     assert.equal((await send(port, "PUT", "/api/projet")).status, 405);
+  });
+
+  it("tells an open page when a file of its project changes", async () => {
+    const events: string[] = [];
+    const finished = new Promise<string>((resolve, reject) => {
+      const req = request({ host: "127.0.0.1", port, path: "/api/evenements" }, (res) => {
+        assert.equal(res.headers["content-type"], "text/event-stream; charset=utf-8");
+        res.setEncoding("utf8");
+        let buffer = "";
+        res.on("data", (chunk: string) => {
+          buffer += chunk;
+          for (const match of buffer.matchAll(/event: ([\w-]+)\ndata: (.*)\n\n/g)) events.push(match[1] ?? "");
+          const done = /event: analyse-finie\ndata: (.*)\n\n/.exec(buffer);
+          if (done) {
+            req.destroy();
+            resolve(done[1] ?? "");
+          }
+        });
+      });
+      req.on("error", (error) => (error.message === "socket hang up" ? undefined : reject(error)));
+      req.end();
+      // Once the stream is open: a change the watcher must see.
+      setTimeout(() => appendFileSync(path.join(root, "src/lib/math.ts"), "\nexport const live = 1;\n"), 300);
+    });
+    const data = JSON.parse(await finished) as { change: boolean; fichiers: number };
+    assert.ok(events.includes("analyse"));
+    assert.equal(data.change, true);
+    assert.equal(data.fichiers, 1);
   });
 
   it("refuses project changes coming from another site", async () => {

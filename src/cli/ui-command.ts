@@ -60,10 +60,9 @@ export async function uiCommand(root: string, port: number, open: boolean): Prom
     if ((error as { code?: string }).code !== "EADDRINUSE") throw error;
     server = await startAppServer({ root, webDir: WEB_DIR }, 0); // port taken: any free one
   }
-  const address = server.address();
-  const actualPort = typeof address === "object" && address ? address.port : port;
-  const url = `http://127.0.0.1:${actualPort}/`;
+  const url = `http://127.0.0.1:${server.port}/`;
   console.log(`skelton est ouvert sur ${url}`);
+  console.log("Le plan se met à jour tout seul quand tu modifies un fichier.");
   console.log("Laisse cette fenêtre ouverte ; Ctrl+C pour arrêter.");
   if (open) openBrowser(url);
 }

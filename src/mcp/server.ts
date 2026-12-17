@@ -13,6 +13,7 @@ import { SkeltonError } from "../core/errors.ts";
 import { ensureGitignored } from "../core/gitignore.ts";
 import { openGraph } from "../core/graph-db.ts";
 import { runIndexer } from "../core/indexer.ts";
+import { watchProject } from "../core/project-watcher.ts";
 import { tryRememberProject } from "../core/project-registry.ts";
 import { projectPaths } from "../core/paths.ts";
 import { type Answer, registerTools } from "./register-tools.ts";
@@ -29,6 +30,8 @@ export interface ServerOptions {
   root: string;
   /** Refresh the index before answering (default true). */
   autoIndex?: boolean;
+  /** Keep it fresh while running: re-analyse after file changes, answer once done (default: autoIndex). */
+  watch?: boolean;
   /** Where to report background problems (stderr by default; never stdout, which carries MCP). */
   log?: (message: string) => void;
 }
@@ -51,9 +54,16 @@ export function createSkeltonServer(options: ServerOptions): McpServer {
         (error: unknown) => log(`réindexation impossible : ${(error as Error).message}`),
       );
 
+  // A file Claude just edited is analysed again before the next answer (usually well under 1 s).
+  const watcher =
+    options.watch ?? options.autoIndex !== false
+      ? watchProject(root, { onError: (message) => log(message) })
+      : null;
+
   /** Runs a tool against a fresh read-only connection; errors become readable answers. */
   const answer: Answer = async (run) => {
     await ready;
+    await watcher?.idle();
     if (!existsSync(dbPath)) {
       return { content: [{ type: "text", text: `Projet non indexé (${root}). Lance : skelton index` }], isError: true };
     }
@@ -71,5 +81,6 @@ export function createSkeltonServer(options: ServerOptions): McpServer {
 
   const server = new McpServer({ name: "skelton", version: "0.1.0" }, { instructions: SERVER_INSTRUCTIONS });
   registerTools(server, answer, root);
+  server.server.onclose = () => watcher?.close(); // Claude Code closed the connection
   return server;
 }

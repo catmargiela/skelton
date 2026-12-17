@@ -3,13 +3,14 @@
  * Listens on 127.0.0.1 only and refuses other Host names (a web page elsewhere cannot read it).
  */
 import { existsSync, readFileSync, statSync } from "node:fs";
-import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
+import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import path from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 
 import { openGraph } from "../core/graph-db.ts";
 import { projectPaths } from "../core/paths.ts";
 import { findElement, nodeDetail, projectMap, projectSummary, search } from "./graph-api.ts";
+import { LiveUpdates } from "./live-updates.ts";
 import { HttpError } from "./http-error.ts";
 import { addProject, listEntries, projectRootFor, removeProject } from "./project-routes.ts";
 
@@ -143,7 +144,13 @@ function hostOf(origin: string): string {
 }
 
 /** /api/projets accepts GET, POST (add) and DELETE (forget); everything else is read-only. */
-async function route(options: AppServerOptions, req: IncomingMessage, url: URL, res: ServerResponse): Promise<void> {
+async function route(
+  options: AppServerOptions,
+  live: LiveUpdates,
+  req: IncomingMessage,
+  url: URL,
+  res: ServerResponse,
+): Promise<void> {
   const method = req.method ?? "GET";
   if (url.pathname === "/api/projets") {
     if (method !== "GET") requireSameOrigin(req);
@@ -153,15 +160,21 @@ async function route(options: AppServerOptions, req: IncomingMessage, url: URL, 
     throw new HttpError(405, "Méthode non autorisée.");
   }
   if (method !== "GET" && method !== "HEAD") throw new HttpError(405, "Méthode non autorisée.");
+  if (url.pathname === "/api/evenements") return live.subscribe(projectRootFor(url, options.root), res);
   if (url.pathname.startsWith("/api/")) serveGraphApi(projectRootFor(url, options.root), url, res);
   else serveStatic(options.webDir, url, res);
 }
 
-async function handle(options: AppServerOptions, req: IncomingMessage, res: ServerResponse): Promise<void> {
+async function handle(
+  options: AppServerOptions,
+  live: LiveUpdates,
+  req: IncomingMessage,
+  res: ServerResponse,
+): Promise<void> {
   try {
     const host = (req.headers.host ?? "").replace(/:\d+$/, "");
     if (!ALLOWED_HOSTS.has(host)) throw new HttpError(403, "Hôte refusé.");
-    await route(options, req, new URL(req.url ?? "/", "http://localhost"), res);
+    await route(options, live, req, new URL(req.url ?? "/", "http://localhost"), res);
   } catch (error) {
     const status = error instanceof HttpError ? error.status : 500;
     const message = error instanceof Error ? error.message : String(error);
@@ -171,13 +184,26 @@ async function handle(options: AppServerOptions, req: IncomingMessage, res: Serv
 }
 
 /** Starts the server; port 0 picks a free port. Resolves with the server once it listens. */
-export function startAppServer(options: AppServerOptions, port: number): Promise<Server> {
-  const server = createServer((req, res) => void handle(options, req, res));
+export interface AppServer {
+  port: number;
+  /** Stops watching projects, ends the live streams, then closes the server. */
+  close: () => Promise<void>;
+}
+
+export function startAppServer(options: AppServerOptions, port: number): Promise<AppServer> {
+  const live = new LiveUpdates();
+  const server = createServer((req, res) => void handle(options, live, req, res));
+  const close = () =>
+    new Promise<void>((resolve, reject) => {
+      live.closeAll(); // open streams would otherwise keep the server from closing
+      server.close((error) => (error ? reject(error) : resolve()));
+    });
   return new Promise((resolve, reject) => {
     server.once("error", reject);
     server.listen(port, "127.0.0.1", () => {
       server.off("error", reject);
-      resolve(server);
+      const address = server.address();
+      resolve({ port: typeof address === "object" && address ? address.port : port, close });
     });
   });
 }

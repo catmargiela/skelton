@@ -81,7 +81,9 @@ add_executable(skelton-indexer
   src/cli_args.cpp
   src/file_walker.cpp
   src/ignore_rules.cpp
-  src/text_utils.cpp)
+  src/text_utils.cpp
+  src/extractor.cpp
+  src/extractor_imports.cpp)
 target_link_libraries(skelton-indexer PRIVATE tree_sitter_core grammars sqlite3)
 target_compile_definitions(skelton-indexer PRIVATE SKELTON_VERSION="${PROJECT_VERSION}")
 find_package(Threads REQUIRED)

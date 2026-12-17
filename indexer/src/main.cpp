@@ -5,6 +5,7 @@
 #include <vector>
 
 #include "cli_args.h"
+#include "extractor.h"
 #include "file_walker.h"
 #include "ignore_rules.h"
 #include "text_utils.h"
@@ -24,6 +25,39 @@ int runList(const skelton::Options& options) {
   return 0;
 }
 
+const char* exportedLabel(skelton::Exported e) {
+  return e == skelton::Exported::Default ? "export-default" : e == skelton::Exported::Named ? "export" : "-";
+}
+
+// Debug view of one file: symbols, imports, bindings and references, one per line.
+int runExtract(const skelton::Options& options) {
+  const auto path = skelton::fromUtf8(options.root);
+  const std::string rel = skelton::toUtf8(path.filename());
+  const std::string language = skelton::languageForPath(rel);
+  const auto source = skelton::readFile(path);
+  if (language.empty() || !source) {
+    std::fprintf(stderr, "skelton-indexer: cannot read a supported source file: %s\n", options.root.c_str());
+    return 2;
+  }
+  skelton::Extractor extractor;
+  const auto out = extractor.extract(rel, language, *source);
+  for (const auto& s : out.symbols) {
+    std::printf("symbol\t%s\t%s\t%d-%d\t%s\t%s\t%s\n", s.kind.c_str(), s.qualifiedName.c_str(), s.startLine,
+                s.endLine, exportedLabel(s.exported), s.signature.c_str(), s.doc.c_str());
+  }
+  for (const auto& i : out.imports) std::printf("import\t%s\t%d\n", i.specifier.c_str(), i.line);
+  for (const auto& b : out.bindings) {
+    std::printf("binding\t%s\t%s\t%s%s\n", b.localName.c_str(), b.importedName.c_str(), b.specifier.c_str(),
+                b.reExport ? "\treexport" : "");
+  }
+  for (const auto& r : out.refs) {
+    std::printf("ref\t%s\t%s\t%s\t%s\t%d\n", out.symbols[static_cast<std::size_t>(r.source)].qualifiedName.c_str(),
+                r.kind.c_str(), r.objectName.c_str(), r.name.c_str(), r.line);
+  }
+  if (out.hasSyntaxErrors) std::printf("syntax-errors\n");
+  return 0;
+}
+
 int run(const std::vector<std::string>& args) {
   std::string error;
   const auto options = skelton::parseArgs(args, error);
@@ -39,6 +73,7 @@ int run(const std::vector<std::string>& args) {
     std::printf("%s\n", SKELTON_VERSION);
     return 0;
   }
+  if (options->command == "extract") return runExtract(*options);
   if (!std::filesystem::is_directory(skelton::fromUtf8(options->root))) {
     std::fprintf(stderr, "skelton-indexer: not a folder: %s\n", options->root.c_str());
     return 2;

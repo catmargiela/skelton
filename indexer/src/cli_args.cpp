@@ -10,6 +10,7 @@ const char* usageText() {
          "Commands:\n"
          "  index [root]      Index the project and write <root>/.skelton/graph.db\n"
          "  list [root]       Print the files that would be indexed\n"
+         "  extract <file>    Print what the parser finds in one file (debugging)\n"
          "  version           Print the version\n"
          "\n"
          "Options:\n"
@@ -27,8 +28,8 @@ std::optional<Options> parseArgs(const std::vector<std::string>& args, std::stri
   options.command = args[0];
   if (options.command == "--help" || options.command == "-h") options.command = "help";
   if (options.command == "--version") options.command = "version";
-  if (options.command != "index" && options.command != "list" && options.command != "version" &&
-      options.command != "help") {
+  if (options.command != "index" && options.command != "list" && options.command != "extract" &&
+      options.command != "version" && options.command != "help") {
     error = "unknown command: " + options.command;
     return std::nullopt;
   }

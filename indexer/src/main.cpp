@@ -6,11 +6,11 @@
 #include <vector>
 
 #include "cli_args.h"
-#include "extractor.h"
-#include "file_walker.h"
-#include "ignore_rules.h"
-#include "indexer.h"
-#include "text_utils.h"
+#include "extract/extractor.h"
+#include "files/file_walker.h"
+#include "files/ignore_rules.h"
+#include "app/indexer.h"
+#include "util/text_utils.h"
 
 #ifdef _WIN32
 #include <windows.h>

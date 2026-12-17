@@ -145,30 +145,33 @@ endforeach()
 add_executable(skelton-indexer
   src/main.cpp
   src/cli_args.cpp
-  src/file_walker.cpp
-  src/ignore_rules.cpp
-  src/text_utils.cpp
-  src/extractor.cpp
-  src/extractor_imports.cpp
-  src/database.cpp
-  src/store.cpp
-  src/module_resolver.cpp
-  src/extractor_python.cpp
-  src/extractor_go.cpp
-  src/extractor_rust.cpp
-  src/extractor_java.cpp
-  src/extractor_csharp.cpp
-  src/extractor_kotlin.cpp
-  src/extractor_php.cpp
-  src/extractor_ruby.cpp
-  src/extractor_common.cpp
-  src/module_config.cpp
-  src/json_reader.cpp
-  src/resolver_data.cpp
-  src/resolver.cpp
-  src/incremental_links.cpp
-  src/json_writer.cpp
-  src/indexer.cpp)
+  src/app/incremental_links.cpp
+  src/app/indexer.cpp
+  src/extract/common.cpp
+  src/extract/extractor.cpp
+  src/extract/lang/csharp.cpp
+  src/extract/lang/go.cpp
+  src/extract/lang/java.cpp
+  src/extract/lang/kotlin.cpp
+  src/extract/lang/php.cpp
+  src/extract/lang/python.cpp
+  src/extract/lang/ruby.cpp
+  src/extract/lang/rust.cpp
+  src/extract/lang/typescript.cpp
+  src/extract/lang/typescript_imports.cpp
+  src/files/file_walker.cpp
+  src/files/ignore_rules.cpp
+  src/resolve/module_config.cpp
+  src/resolve/module_resolver.cpp
+  src/resolve/resolver.cpp
+  src/resolve/resolver_data.cpp
+  src/store/database.cpp
+  src/store/store.cpp
+  src/util/json_reader.cpp
+  src/util/json_writer.cpp
+  src/util/text_utils.cpp)
+# Includes are written from src/: #include "extract/extractor.h".
+target_include_directories(skelton-indexer PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
 target_link_libraries(skelton-indexer PRIVATE tree_sitter_core grammars sqlite3)
 target_compile_definitions(skelton-indexer PRIVATE SKELTON_VERSION="${PROJECT_VERSION}")
 find_package(Threads REQUIRED)

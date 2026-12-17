@@ -4,7 +4,8 @@
  */
 import type { DatabaseSync } from "node:sqlite";
 
-import { linkCounts, type NodeInfo, nodesByIds, searchWords } from "./graph-queries.ts";
+import { type NodeInfo, nodesByIds, searchWords } from "./graph-queries.ts";
+import { USE_KINDS } from "./traversal.ts";
 import { alternatives } from "./vocabulary.ts";
 
 const STOPWORDS = new Set([
@@ -19,13 +20,18 @@ const STOPWORDS = new Set([
   "which", "does", "do", "with", "from", "by", "it", "this", "that", "function", "file", "handle", "handles",
 ]);
 
+const MAX_QUESTION_WORDS = 12;
+/** Candidates re-ranked by words matched: wide enough that common prefixes (get*, user*) don't crowd out the best one. */
+const MAX_CANDIDATES = 400;
+
 /** Two-letter words that do mean something in code; other short words match too much as prefixes. */
 const SHORT_TERMS = new Set(["id", "ui", "db", "io", "ip", "os", "fs", "js", "ts", "ai", "3d", "2d"]);
 
 /** Meaningful words of a question, without small words like "le", "comment", "the". */
 export function questionWords(question: string): string[] {
-  const words = searchWords(question).filter((w) => (w.length >= 3 || SHORT_TERMS.has(w)) && !STOPWORDS.has(w));
-  return [...new Set(words)];
+  // Small words are dropped before capping, so a long question keeps its useful words.
+  const words = searchWords(question, Infinity).filter((w) => (w.length >= 3 || SHORT_TERMS.has(w)) && !STOPWORDS.has(w));
+  return [...new Set(words)].slice(0, MAX_QUESTION_WORDS);
 }
 
 /** A question word and the spellings that count as a match for it. */
@@ -51,9 +57,9 @@ const KIND_WEIGHT: Record<string, number> = {
 
 function matchedWords(node: NodeInfo, terms: QuestionTerm[]): string[] {
   const haystack = new Set([
-    ...searchWords(node.qualifiedName),
-    ...searchWords(node.path),
-    ...searchWords(node.doc),
+    ...searchWords(node.qualifiedName, Infinity),
+    ...searchWords(node.path, Infinity),
+    ...searchWords(node.doc, Infinity),
   ]);
   const tokens = [...haystack];
   return terms.filter((term) => term.forms.some((f) => tokens.some((t) => t.startsWith(f)))).map((t) => t.word);
@@ -67,19 +73,37 @@ export function rankForQuestion(db: DatabaseSync, terms: QuestionTerm[], limit: 
   const rows = db
     .prepare(
       `SELECT n.id FROM nodes_fts JOIN nodes n ON n.id = nodes_fts.rowid
-       WHERE nodes_fts MATCH ? ORDER BY bm25(nodes_fts, 10.0, 4.0, 2.0, 1.0) LIMIT 80`,
+       WHERE nodes_fts MATCH ? ORDER BY bm25(nodes_fts, 10.0, 4.0, 2.0, 1.0) LIMIT ?`,
     )
-    .all(query)
+    .all(query, MAX_CANDIDATES)
     .map((r) => Number(r["id"]));
   return scoreCandidates(db, rows, terms).slice(0, limit);
 }
 
+/** Number of users of each node, in one query per 500 ids. */
+function callerCounts(db: DatabaseSync, ids: number[]): Map<number, number> {
+  const counts = new Map<number, number>();
+  const kinds = USE_KINDS.map((k) => `'${k}'`).join(", "); // fixed internal list
+  for (let i = 0; i < ids.length; i += 500) {
+    const chunk = ids.slice(i, i + 500);
+    const rows = db
+      .prepare(
+        `SELECT target_id AS id, COUNT(*) AS n FROM edges
+         WHERE target_id IN (${chunk.map(() => "?").join(",")}) AND kind IN (${kinds}) GROUP BY target_id`,
+      )
+      .all(...chunk);
+    for (const row of rows) counts.set(Number(row["id"]), Number(row["n"]));
+  }
+  return counts;
+}
+
 function scoreCandidates(db: DatabaseSync, ids: number[], terms: QuestionTerm[]): Scored[] {
   const nodes = loadNodes(db, ids);
+  const callerCount = callerCounts(db, ids);
   return nodes
     .map((node) => {
       const matched = matchedWords(node, terms);
-      const callers = linkCounts(db, node.id).callers;
+      const callers = callerCount.get(node.id) ?? 0;
       const isTest = /(^|\/)(tests?|__tests__|e2e)\/|\.(test|spec)\./.test(node.path);
       const score =
         matched.length * 10 +

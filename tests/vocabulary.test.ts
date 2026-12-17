@@ -19,6 +19,13 @@ describe("question vocabulary", () => {
     assert.deepEqual(alternatives("prix"), ["prix", "price", "cost"]);
     assert.ok(alternatives("créer").includes("create"));
     assert.ok(alternatives("paiements").includes("payment"));
+    assert.ok(alternatives("factures").includes("invoice"));
+    assert.ok(alternatives("commandes").includes("order"));
+  });
+
+  it("keeps the useful words of a long question", () => {
+    const words = questionWords("comment le système gère la création des factures de paiement dans le panier");
+    assert.ok(words.includes("paiement") && words.includes("panier"), words.join(","));
   });
 
   it("drops small words of a question", () => {

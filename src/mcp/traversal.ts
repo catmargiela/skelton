@@ -68,9 +68,18 @@ export function traverse(
   for (let depth = 1; depth <= maxDepth && frontier.length > 0; depth++) {
     const next: number[] = [];
     for (const edge of edgesAround(db, frontier, direction, kinds)) {
-      if (edge.to === start || seen.has(edge.to)) continue;
-      if (seen.size >= maxNodes) return { reached: [...seen.values()], truncated: true };
+      if (edge.to === start) continue;
       const confidence = weakest(pathConfidence.get(edge.from) ?? "EXTRACTED", edge.confidence);
+      const known = seen.get(edge.to);
+      if (known) {
+        // Same level, surer link: keep the surer one (whatever the order the links came in).
+        if (known.depth === depth && known.confidence === "INFERRED" && confidence === "EXTRACTED") {
+          seen.set(edge.to, { ...known, via: edge.from, edgeKind: edge.kind, confidence });
+          pathConfidence.set(edge.to, confidence);
+        }
+        continue;
+      }
+      if (seen.size >= maxNodes) return { reached: [...seen.values()], truncated: true };
       seen.set(edge.to, { id: edge.to, depth, via: edge.from, edgeKind: edge.kind, confidence });
       pathConfidence.set(edge.to, confidence);
       next.push(edge.to);

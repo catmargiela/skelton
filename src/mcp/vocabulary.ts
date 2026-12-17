@@ -54,6 +54,8 @@ export function stem(word: string): string {
 /** Every spelling worth searching for one question word. */
 export function alternatives(word: string): string[] {
   const base = plain(word);
-  const english = FR_TO_EN[base] ?? FR_TO_EN[stem(base)] ?? [];
+  // "factures" -> "facture": a plain plural is tried before the stem, which may cut too much ("factur").
+  const singular = base.length > 3 && base.endsWith("s") ? base.slice(0, -1) : base;
+  const english = FR_TO_EN[base] ?? FR_TO_EN[singular] ?? FR_TO_EN[stem(base)] ?? [];
   return [...new Set([base, stem(base), ...english])];
 }

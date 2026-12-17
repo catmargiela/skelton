@@ -16,6 +16,9 @@ export interface ImpactArgs {
   budget?: number | undefined;
 }
 
+/** A file with hundreds of touched elements must not eat the whole budget. */
+const ITEMS_PER_FILE = 12;
+
 interface FileImpact {
   path: string;
   items: { node: NodeInfo; reached: Reached }[];
@@ -62,7 +65,9 @@ export function impact(db: DatabaseSync, args: ImpactArgs): string {
   if (truncated) out.add("(parcours arrêté à 5 000 éléments : l'impact réel est plus large)");
   out.add("Fichiers concernés (n1 = utilise directement, n2 = utilise un utilisateur…) :");
   for (const file of files) {
-    out.add(`  ${file.path} — ${file.items.map(itemLabel).join(", ")}`);
+    const shown = file.items.slice(0, ITEMS_PER_FILE).map(itemLabel).join(", ");
+    const more = file.items.length > ITEMS_PER_FILE ? `, … +${file.items.length - ITEMS_PER_FILE}` : "";
+    out.add(`  ${file.path} — ${shown}${more}`);
   }
   out.add(`Pour le détail d'un niveau : appelants("${shortName(start)}", profondeur).`);
   return out.finish("augmente « budget » ou réduis « profondeur »");

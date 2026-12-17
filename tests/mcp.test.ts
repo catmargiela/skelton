@@ -96,6 +96,13 @@ describe("MCP server", async () => {
     assert.match(none.text, /N'utilise aucun autre élément/);
   });
 
+  it("appelants of a file lists the files importing it", async () => {
+    const { text } = await callText(client, "appelants", { symbole: "src/lib/format.ts", profondeur: 2 });
+    assert.match(text, /^Fichiers qui importent \[fichier\] src\/lib\/format\.ts/);
+    assert.match(text, /niveau 1 \(1\) :\n  \[fichier\] src\/lib\/index\.ts · importe · EXTRAIT/);
+    assert.match(text, /niveau 2[\s\S]*src\/components\/Price\.tsx/);
+  });
+
   it("appelants reports ambiguous and unknown names instead of guessing", async () => {
     const { text } = await callText(client, "appelants", { symbole: "zzzqqq" });
     assert.match(text, /Aucun élément nommé « zzzqqq »/);

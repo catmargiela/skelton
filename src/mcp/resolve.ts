@@ -35,7 +35,8 @@ export function resolveOne(db: DatabaseSync, ref: string): Resolution {
   if (matches.length > 1) {
     const listed = matches.slice(0, MAX_LISTED).map((n) => nodeLine(n)).join("\n");
     const more = matches.length > MAX_LISTED ? `\n… et ${matches.length - MAX_LISTED} autres` : "";
-    return { message: `${matches.length} éléments nommés « ${ref} » — précise avec « Classe.methode » ou « chemin:nom » :\n${listed}${more}` };
+    const hint = ref.includes(":") ? "« chemin:Classe.methode »" : "« Classe.methode » ou « chemin:nom »";
+    return { message: `${matches.length} éléments nommés « ${ref} » — précise avec ${hint} :\n${listed}${more}` };
   }
   const close = searchNodes(db, ref, null, 5).nodes;
   const hint = close.length > 0 ? `\nProches :\n${close.map((n) => nodeLine(n)).join("\n")}` : "";

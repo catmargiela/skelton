@@ -41,11 +41,11 @@ function toNode(row: Record<string, SQLOutputValue>): NodeInfo {
 }
 
 /** "getUserById" -> ["get", "user", "by", "id"]; same splitting as the indexer's search terms. */
-export function searchWords(text: string): string[] {
+export function searchWords(text: string, maxWords = 8): string[] {
   const spaced = text
     .replace(/([a-z0-9])([A-Z])/g, "$1 $2")
     .replace(/([A-Z])([A-Z][a-z])/g, "$1 $2");
-  return (spaced.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []).slice(0, 8);
+  return (spaced.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []).slice(0, maxWords);
 }
 
 /** FTS5 query where every word must match as a prefix. Words are quoted: no FTS syntax injection. */

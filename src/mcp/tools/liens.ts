@@ -17,12 +17,13 @@ export interface LiensArgs {
 }
 
 const TITLES: Record<Direction, string> = { backward: "Appelants de", forward: "Éléments utilisés par" };
+const FILE_TITLES: Record<Direction, string> = { backward: "Fichiers qui importent", forward: "Fichiers importés par" };
 const NONE: Record<Direction, string> = {
   backward: "Aucun appelant trouvé dans le projet (peut-être appelé dynamiquement, ou point d'entrée).",
   forward: "N'utilise aucun autre élément du projet (seulement des paquets ou du code natif).",
 };
 
-const PASSIVE: Record<string, string> = { calls: "appelé", instantiates: "créé", renders: "affiché" };
+const PASSIVE: Record<string, string> = { calls: "appelé", instantiates: "créé", renders: "affiché", imports: "importé" };
 
 /** "· appelle · EXTRAIT" at level 1; past it, which node led there. */
 function reachedTail(r: Reached, byId: Map<number, NodeInfo>, direction: Direction): string {
@@ -40,9 +41,12 @@ export function liens(db: DatabaseSync, args: LiensArgs, direction: Direction): 
   if ("message" in resolved) return resolved.message;
   const start = resolved.node;
   const depth = args.profondeur ?? 1;
-  const { reached, truncated } = traverse(db, start.id, direction, USE_KINDS, depth);
+  // A file is linked to other files by imports; a symbol by calls, `new` and JSX.
+  const kinds = start.kind === "file" ? ["imports"] : USE_KINDS;
+  const { reached, truncated } = traverse(db, start.id, direction, kinds, depth);
   const out = new BudgetedText(args.budget ?? DEFAULT_BUDGET);
-  out.add(`${TITLES[direction]} ${shortLine(start)} (profondeur ${depth}) :`);
+  const title = start.kind === "file" ? FILE_TITLES[direction] : TITLES[direction];
+  out.add(`${title} ${shortLine(start)} (profondeur ${depth}) :`);
   if (reached.length === 0) {
     out.add(NONE[direction]);
     return out.finish();

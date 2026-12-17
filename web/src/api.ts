@@ -22,6 +22,8 @@ export const addProject = (chemin: string) =>
   });
 export const forgetProject = (id: string) => request<{ retire: boolean }>(`api/projets?projet=${q(id)}`, { method: "DELETE" });
 
+/** Server-Sent Events: the server says when the project's files were analysed again. */
+export const liveUpdatesUrl = (projet: string) => `api/evenements?projet=${q(projet)}`;
 export const fetchSummary = (projet: string) => request<ProjectSummary>(`api/projet?projet=${q(projet)}`);
 export const fetchMap = (projet: string) => request<ProjectMap>(`api/carte?projet=${q(projet)}`);
 export const fetchDetail = (projet: string, id: number, signal?: AbortSignal) =>

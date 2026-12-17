@@ -8,6 +8,8 @@ import { kindLabel, linkLabel } from "../labels.ts";
 interface DetailPanelProps {
   projet: string;
   elementId: number;
+  /** Changes after each new analysis: the links may have changed. */
+  revision: number;
   onOpen: (node: NodeInfo) => void;
   onClose: () => void;
 }
@@ -68,7 +70,7 @@ function LinkGroups({ links, total, direction, onOpen }: LinkGroupsProps) {
   );
 }
 
-export function DetailPanel({ projet, elementId, onOpen, onClose }: DetailPanelProps) {
+export function DetailPanel({ projet, elementId, revision, onOpen, onClose }: DetailPanelProps) {
   const [detail, setDetail] = useState<NodeDetail | null>(null);
   const [error, setError] = useState<string | null>(null);
   const panel = useRef<HTMLElement>(null);
@@ -83,7 +85,7 @@ export function DetailPanel({ projet, elementId, onOpen, onClose }: DetailPanelP
         if (!controller.signal.aborted) setError(e instanceof Error ? e.message : String(e));
       });
     return () => controller.abort();
-  }, [projet, elementId]);
+  }, [projet, elementId, revision]);
 
   const node = detail?.node.id === elementId ? detail.node : null;
 

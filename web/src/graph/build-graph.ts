@@ -29,6 +29,10 @@ export interface ProjectGraph {
   folders: Folder[];
   depth: number;
   idByPath: Map<string, string>;
+  /** Built from a previous map of the same project: positions were kept. */
+  carried: boolean;
+  /** Files without a previous position (0 on a first build counts every file as placed). */
+  added: number;
 }
 
 function fileName(path: string): string {
@@ -49,7 +53,16 @@ function seeded(seed: number): () => number {
   };
 }
 
-export function buildGraph(map: ProjectMap): ProjectGraph {
+/** Where each file of the previous map ended up, by path (ids change when a file changes). */
+function previousPositions(previous: ProjectGraph | undefined): Map<string, { x: number; y: number }> {
+  const positions = new Map<string, { x: number; y: number }>();
+  previous?.graph.forEachNode((_key, a) => positions.set(a.path, { x: a.x, y: a.y }));
+  return positions;
+}
+
+export function buildGraph(map: ProjectMap, previous?: ProjectGraph): ProjectGraph {
+  const kept = previousPositions(previous);
+  let added = 0;
   const depth = chooseDepth(map.files.map((f) => f.path));
   const folders = folderLegend(map.files.map((f) => f.path), depth);
   const colorOf = new Map(folders.map((f) => [f.name, f.color]));
@@ -69,9 +82,11 @@ export function buildGraph(map: ProjectMap): ProjectGraph {
     const centre = centres.get(folder) ?? { x: 0, y: 0, spread: 10 };
     const key = String(file.id);
     idByPath.set(file.path, key);
+    const place = kept.get(file.path);
+    if (previous && !place) added += 1;
     graph.addNode(key, {
-      x: centre.x + (random() - 0.5) * centre.spread,
-      y: centre.y + (random() - 0.5) * centre.spread,
+      x: place?.x ?? centre.x + (random() - 0.5) * centre.spread,
+      y: place?.y ?? centre.y + (random() - 0.5) * centre.spread,
       size: fileSize(file),
       color: colorOf.get(folder) ?? OTHER_COLOR,
       label: fileName(file.path),
@@ -87,5 +102,5 @@ export function buildGraph(map: ProjectMap): ProjectGraph {
     if (s === t || !graph.hasNode(s) || !graph.hasNode(t) || graph.hasEdge(s, t)) continue;
     graph.addEdge(s, t, { inferred: link.i === 1, size: 0.6, color: "" });
   }
-  return { graph, folders, depth, idByPath };
+  return { graph, folders, depth, idByPath, carried: previous !== undefined, added };
 }

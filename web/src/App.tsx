@@ -16,6 +16,8 @@ type ElementRef = Pick<NodeInfo, "id" | "path" | "kind" | "qualifiedName">;
 
 interface Selection {
   node: ElementRef;
+  /** Analysis the element was found in: its details are fetched again after each new one. */
+  revision: number;
 }
 
 function useShortcut(key: string, action: () => void): void {
@@ -32,18 +34,23 @@ function useShortcut(key: string, action: () => void): void {
 }
 
 /**
- * Selects what the address names, once its project is loaded: on load and after each
- * Back/Forward (`visit` changes). Answers to an older visit or another project are dropped.
+ * Selects what the address names, once its project is loaded: on load, after each
+ * Back/Forward (`visit` changes) and after each new analysis (the element may have a new id,
+ * or be gone). Answers to an older visit or another project are dropped.
  */
-function useAddressSelection(data: ProjectData | null, visit: number, select: (node: NodeInfo | null) => void): void {
+function useAddressSelection(
+  data: ProjectData | null,
+  visit: number,
+  select: (node: NodeInfo | null, revision: number) => void,
+): void {
   useEffect(() => {
     const address = currentViewState();
     if (!data || data.projet !== (address.projet ?? "")) return;
-    if (!address.fichier) return select(null);
+    if (!address.fichier) return select(null, data.revision);
     let current = true;
     findElement(data.projet, address.fichier, address.nom).then(
-      (node) => current && select(node),
-      () => current && select(null),
+      (node) => current && select(node, data.revision),
+      () => current && select(null, data.revision),
     );
     return () => {
       current = false;
@@ -70,7 +77,7 @@ export function App() {
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [visit, setVisit] = useState(0); // counts Back/Forward moves
-  const { data, error } = useProjectData(projet);
+  const { data, error, live } = useProjectData(projet);
   const projetRef = useRef(projet);
   projetRef.current = projet;
 
@@ -88,7 +95,10 @@ export function App() {
     return () => window.removeEventListener("popstate", onPop);
   }, []);
 
-  const showSelection = useCallback((node: ElementRef | null) => setSelection(node ? { node } : null), []);
+  const showSelection = useCallback(
+    (node: ElementRef | null, revision = 0) => setSelection(node ? { node, revision } : null),
+    [],
+  );
   useAddressSelection(data, visit, showSelection);
 
   /** Opening an element is a step in the history: Back returns to the previous one. */
@@ -172,6 +182,7 @@ export function App() {
           onOpenSearch={openPalette}
           theme={theme}
           onToggleTheme={toggleTheme}
+          live={live}
         />
       </div>
       {/* On a phone the panel covers the bottom of the screen: the map stops above it. */}
@@ -186,7 +197,7 @@ export function App() {
       </main>
       {selection && (
         <div className="fixed inset-x-0 bottom-0 z-10 h-[55vh] shadow-2xl md:static md:h-auto md:shadow-none">
-          <DetailPanel projet={projet} elementId={selection.node.id} onOpen={open} onClose={closePanel} />
+          <DetailPanel projet={projet} elementId={selection.node.id} revision={selection.revision} onOpen={open} onClose={closePanel} />
         </div>
       )}
       {paletteOpen && <CommandPalette projet={projet} onPick={open} onClose={() => setPaletteOpen(false)} />}

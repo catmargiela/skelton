@@ -5,7 +5,7 @@
 import FA2Layout from "graphology-layout-forceatlas2/worker";
 import { inferSettings } from "graphology-layout-forceatlas2";
 import Sigma from "sigma";
-import type { EdgeDisplayData, NodeDisplayData } from "sigma/types";
+import type { CameraState, EdgeDisplayData, NodeDisplayData } from "sigma/types";
 import { useEffect, useId, useRef } from "react";
 
 import type { Theme } from "../theme.ts";
@@ -120,6 +120,9 @@ export function GraphView({ data, selected, hiddenFolders, theme, onSelect }: Gr
   const sigma = useRef<MapSigma | null>(null);
   const view = useRef<View>({ selected, neighbours: new Set(), hiddenFolders, theme });
   const walk = useRef<Walk>({ anchor: null, index: -1, current: null });
+  // Kept across reloads of the same project, so an update on disk does not move the view.
+  const camera = useRef<CameraState | null>(null);
+  const focused = useRef<string | null>(null); // path of the file the camera last went to
   const select = useRef(onSelect);
   select.current = onSelect;
 
@@ -166,15 +169,19 @@ export function GraphView({ data, selected, hiddenFolders, theme, onSelect }: Gr
     instance.on("clickStage", () => select.current(null));
     sigma.current = instance;
 
+    if (data.carried && camera.current) instance.getCamera().setState(camera.current);
+    // A reload keeps every file in place: a short layout only when new files need a place.
+    const duration = data.carried ? (data.added > 0 ? Math.min(1500, layoutDuration(graph.order)) : 0) : layoutDuration(graph.order);
     const layout = new FA2Layout(graph, { settings: { ...inferSettings(graph), barnesHutOptimize: graph.order > 1500 } });
-    layout.start();
+    if (duration > 0) layout.start();
     const timer = window.setTimeout(() => {
       layout.stop();
       // Files kept moving while the layout ran: centre the selection again where it ended up.
       const selected = view.current.selected;
-      if (selected) focusOn(instance, selected);
-    }, layoutDuration(graph.order));
+      if (selected && !data.carried) focusOn(instance, selected);
+    }, duration);
     return () => {
+      camera.current = instance.getCamera().getState();
       window.clearTimeout(timer);
       resizer.disconnect();
       layout.kill();
@@ -191,10 +198,13 @@ export function GraphView({ data, selected, hiddenFolders, theme, onSelect }: Gr
     sigma.current?.refresh();
   }, [data, selected, hiddenFolders, theme]);
 
-  // The camera moves only when the selection changes, not when a folder is hidden or the theme switches.
+  // The camera moves only when another file is selected (or another project opened), not when a
+  // folder is hidden, the theme switches, or the files are analysed again.
   useEffect(() => {
     const instance = sigma.current;
-    if (instance && selected && data.graph.hasNode(selected)) focusOn(instance, selected);
+    const path = selected && data.graph.hasNode(selected) ? data.graph.getNodeAttribute(selected, "path") : null;
+    if (instance && selected && path && (path !== focused.current || !data.carried)) focusOn(instance, selected);
+    focused.current = path;
   }, [data, selected]);
 
   const onKeyDown = (e: React.KeyboardEvent) => {

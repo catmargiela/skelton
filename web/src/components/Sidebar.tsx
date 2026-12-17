@@ -1,8 +1,10 @@
 /** Left column: the project, what it contains, and the folder colours (click to hide a folder). */
 import type { ProjectSummary } from "../../../src/shared/api-types.ts";
 import type { Folder } from "../graph/folders.ts";
+import type { LiveState } from "../live-updates.ts";
 import { formatCount, kindLabel } from "../labels.ts";
 import type { Theme } from "../theme.ts";
+import { LiveStatus } from "./LiveStatus.tsx";
 import { ProjectSwitcher } from "./ProjectSwitcher.tsx";
 
 interface SidebarProps {
@@ -15,6 +17,7 @@ interface SidebarProps {
   onOpenSearch: () => void;
   theme: Theme;
   onToggleTheme: () => void;
+  live: LiveState;
 }
 
 const SHOWN_FOLDERS = 14;
@@ -34,6 +37,7 @@ export function Sidebar(props: SidebarProps) {
       <header>
         <h1 className="text-2xl font-bold tracking-tight">{summary.name}</h1>
         <p className="mt-1 text-sm text-muted dark:text-ash">{indexedLabel(summary.indexedAt)}</p>
+        <LiveStatus state={props.live} />
         <div className="mt-2">
           <ProjectSwitcher current={props.projet} onSwitch={props.onSwitchProject} />
         </div>

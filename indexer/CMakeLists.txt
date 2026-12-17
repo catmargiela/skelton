@@ -89,6 +89,7 @@ add_executable(skelton-indexer
   src/module_resolver.cpp
   src/resolver_data.cpp
   src/resolver.cpp
+  src/incremental_links.cpp
   src/json_writer.cpp
   src/indexer.cpp)
 target_link_libraries(skelton-indexer PRIVATE tree_sitter_core grammars sqlite3)

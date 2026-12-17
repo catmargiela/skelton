@@ -2,7 +2,7 @@
 
 namespace skelton::detail {
 
-GraphData loadGraphData(Database& db) {
+GraphData loadGraphData(Database& db, bool affectedOnly) {
   GraphData g;
   {
     Statement q = db.prepare("SELECT id, path FROM files");
@@ -43,14 +43,22 @@ GraphData loadGraphData(Database& db) {
     }
   }
   {
-    Statement q = db.prepare("SELECT file_id, source_id, kind, name, object_name, line FROM refs ORDER BY id");
+    Statement q = db.prepare(
+        affectedOnly
+            ? "SELECT file_id, source_id, kind, name, object_name, line FROM ("
+              " SELECT * FROM refs WHERE kind IN ('extends', 'implements', 'new')"
+              " UNION ALL SELECT * FROM refs WHERE file_id IN (SELECT id FROM temp.affected_files)"
+              " AND kind NOT IN ('extends', 'implements', 'new')) ORDER BY id"
+            : "SELECT file_id, source_id, kind, name, object_name, line FROM refs ORDER BY id");
     while (q.step()) {
       g.refs.push_back({q.columnInt(0), q.columnInt(1), q.columnText(2), q.columnText(3), q.columnText(4),
                         static_cast<int>(q.columnInt(5))});
     }
   }
   {
-    Statement q = db.prepare("SELECT file_id, specifier, line FROM file_imports ORDER BY id");
+    Statement q = db.prepare(affectedOnly ? "SELECT file_id, specifier, line FROM file_imports"
+                                            " WHERE file_id IN (SELECT id FROM temp.affected_files) ORDER BY id"
+                                          : "SELECT file_id, specifier, line FROM file_imports ORDER BY id");
     while (q.step()) g.imports.push_back({q.columnInt(0), q.columnText(1), static_cast<int>(q.columnInt(2))});
   }
   return g;

@@ -112,9 +112,20 @@ int Database::schemaVersion() {
   return ec == std::errc() && ptr == text.data() + text.size() && version > 0 ? version : -1;
 }
 
+namespace {
+// Added after schema 2 shipped: created on old databases too, without a rebuild.
+// Both serve the incremental link update (refs by name, inheritance refs project-wide).
+constexpr const char* kLateIndexes =
+    "CREATE INDEX IF NOT EXISTS refs_name ON refs(name);"
+    "CREATE INDEX IF NOT EXISTS refs_inheritance ON refs(kind) WHERE kind IN ('extends', 'implements', 'new');";
+}  // namespace
+
 void Database::ensureSchema() {
   const int version = schemaVersion();
-  if (version == kSchemaVersion) return;
+  if (version == kSchemaVersion) {
+    exec(kLateIndexes);
+    return;
+  }
   if (version < 0) {  // never drop the tables of a database that is not ours (--db mistake)
     throw DatabaseError("this file is a database that skelton did not create; refusing to overwrite it");
   }
@@ -135,6 +146,7 @@ void Database::ensureSchema() {
   exec(kSchemaSql);
   Statement setVersion(db_, "INSERT INTO meta(key, value) VALUES ('schema_version', ?)");
   setVersion.bind(1, std::to_string(kSchemaVersion)).run();
+  exec(kLateIndexes);
   tx.commit();
   exec("PRAGMA foreign_keys = ON");
 }

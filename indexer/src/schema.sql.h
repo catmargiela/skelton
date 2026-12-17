@@ -66,6 +66,7 @@ CREATE TABLE refs (
 );
 CREATE INDEX refs_file ON refs(file_id);
 CREATE INDEX refs_source ON refs(source_id);  -- ON DELETE CASCADE from nodes needs it
+-- refs_name and refs_inheritance are created by ensureSchema (also on older databases).
 
 CREATE TABLE bindings (
   id             INTEGER PRIMARY KEY,

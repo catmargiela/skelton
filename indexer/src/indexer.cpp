@@ -4,6 +4,7 @@
 #include <atomic>
 #include <cstdio>
 #include <mutex>
+#include <optional>
 #include <chrono>
 #include <filesystem>
 #include <thread>
@@ -14,6 +15,7 @@
 #include "extractor.h"
 #include "file_walker.h"
 #include "json_writer.h"
+#include "incremental_links.h"
 #include "resolver.h"
 #include "store.h"
 #include "text_utils.h"
@@ -152,6 +154,32 @@ std::vector<Job> planJobs(const std::vector<SourceFile>& files,
   return jobs;
 }
 
+// How to update links after this run: only around the modified files when that is safe
+// (see incremental_links.h), otherwise (no snapshot) over the whole project.
+struct ChangePlan {
+  std::optional<LinkSnapshot> snapshot;
+  std::vector<std::string> changedPaths;
+};
+
+ChangePlan planLinkUpdate(Database& db, const std::vector<Job>& jobs,
+                          const std::unordered_map<std::string, StoredFile>& stored,
+                          const std::unordered_set<std::string>& present, bool reparseAll) {
+  ChangePlan plan;
+  if (reparseAll || stored.empty()) return plan;
+  for (const auto& [path, file] : stored) {
+    if (!present.count(path)) return plan;  // a removed file: imports may resolve elsewhere
+  }
+  std::vector<std::int64_t> changedIds;
+  for (const Job& job : jobs) {
+    if (job.outcome != Outcome::Parsed) continue;
+    if (!job.stored) return plan;  // a new file: same
+    changedIds.push_back(job.stored->id);
+    plan.changedPaths.push_back(job.file->relPath);
+  }
+  if (!changedIds.empty()) plan.snapshot = snapshotLinks(db, changedIds);
+  return plan;
+}
+
 // Writes the results of a run. Returns true when the graph changed.
 bool applyJobs(Database& db, const std::vector<Job>& jobs, const std::unordered_map<std::string, StoredFile>& stored,
                const std::unordered_set<std::string>& present, std::int64_t now, IndexSummary& summary) {
@@ -204,10 +232,12 @@ IndexSummary runIndex(const Options& options) {
   runJobs(jobs, options.threads, progress);
   const std::int64_t now = unixNow();
   progress.report("save", 0, 1);
+  const ChangePlan plan = planLinkUpdate(db, jobs, stored, present, reparseAll);
   // Links only change when files do: skip the project-wide pass on a no-op run.
   if (applyJobs(db, jobs, stored, present, now, summary)) {
     progress.report("links", 0, 1);
-    resolveEdges(db);
+    if (plan.snapshot) updateLinks(db, *plan.snapshot, plan.changedPaths);
+    else resolveEdges(db);
   }
   writeMeta(db, toUtf8(root), options.excludeTests, now);
   tx.commit();

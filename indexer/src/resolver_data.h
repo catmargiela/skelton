@@ -52,7 +52,10 @@ struct GraphData {
   std::vector<ImportRow> imports;
 };
 
-GraphData loadGraphData(Database& db);
+// Everything, or (affectedOnly) every file's symbols and bindings but only the references and
+// imports of the files listed in temp.affected_files, plus inheritance and `new` references of
+// all files, which the others need (base classes, instances).
+GraphData loadGraphData(Database& db, bool affectedOnly = false);
 
 // Edges being built: (source, target, kind) -> best confidence and first line.
 struct EdgeValue {

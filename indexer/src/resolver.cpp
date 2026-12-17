@@ -211,17 +211,111 @@ class Resolver {
 
 }  // namespace
 
-void resolveEdges(Database& db) {
-  GraphData data = loadGraphData(db);
-  const EdgeMap edges = Resolver(data).run();
-  db.exec("DELETE FROM edges WHERE kind <> 'contains'");
+namespace {
+
+constexpr const char* kAllEdges =
+    "SELECT id, source_id, target_id, kind, confidence, COALESCE(line, 0) FROM edges WHERE kind <> 'contains'";
+constexpr const char* kAffectedEdges =
+    "SELECT e.id, e.source_id, e.target_id, e.kind, e.confidence, COALESCE(e.line, 0) FROM edges e"
+    " JOIN nodes n ON n.id = e.source_id"
+    " WHERE n.file_id IN (SELECT id FROM temp.affected_files) AND e.kind <> 'contains'";
+
+// Writes only the differences between the links `currentSql` selects and `wanted`: after a small
+// change almost every link stays the same, and rewriting them all was most of the time spent.
+void writeEdgeChanges(Database& db, const char* currentSql, EdgeMap wanted) {
+  struct Existing {
+    std::int64_t id;
+    EdgeKey key;
+    EdgeValue value;
+  };
+  std::vector<Existing> existing;  // read everything first: never write to a table while reading it
+  {
+    Statement q = db.prepare(currentSql);
+    while (q.step()) {
+      existing.push_back({q.columnInt(0), EdgeKey{q.columnInt(1), q.columnInt(2), q.columnText(3)},
+                          EdgeValue{q.columnText(4) == "INFERRED", static_cast<int>(q.columnInt(5))}});
+    }
+  }
+  Statement remove = db.prepare("DELETE FROM edges WHERE id = ?");
+  Statement update = db.prepare("UPDATE edges SET confidence = ?, line = ? WHERE id = ?");
+  for (const auto& e : existing) {
+    const auto it = wanted.find(e.key);
+    if (it == wanted.end()) {
+      remove.bind(1, e.id).run();
+      continue;
+    }
+    if (it->second.inferred != e.value.inferred || it->second.line != e.value.line) {
+      update.bind(1, it->second.inferred ? "INFERRED" : "EXTRACTED")
+          .bind(2, static_cast<std::int64_t>(it->second.line))
+          .bind(3, e.id)
+          .run();
+    }
+    wanted.erase(it);  // already in the database
+  }
   Statement insert = db.prepare(
       "INSERT OR IGNORE INTO edges(source_id, target_id, kind, confidence, line) VALUES (?, ?, ?, ?, ?)");
-  for (const auto& [key, value] : edges) {
+  for (const auto& [key, value] : wanted) {
     const auto& [source, target, kind] = key;
     insert.bind(1, source).bind(2, target).bind(3, kind).bind(4, value.inferred ? "INFERRED" : "EXTRACTED")
         .bind(5, static_cast<std::int64_t>(value.line)).run();
   }
+}
+
+InheritanceSet inheritanceOf(Database& db, const EdgeMap& edges) {
+  Statement where = db.prepare(
+      "SELECT f.path, n.qualified_name FROM nodes n JOIN files f ON f.id = n.file_id WHERE n.id = ?");
+  auto describe = [&where](std::int64_t id) {
+    where.bind(1, id);
+    std::string text = where.step() ? where.columnText(0) + "\t" + where.columnText(1) : "?";
+    where.reset();
+    return text;
+  };
+  InheritanceSet result;
+  for (const auto& [key, value] : edges) {
+    const auto& [source, target, kind] = key;
+    if (kind == "extends" || kind == "implements") {
+      result.insert(kind + "\t" + describe(source) + "\t" + describe(target));
+    }
+  }
+  return result;
+}
+
+}  // namespace
+
+void resolveEdges(Database& db) {
+  GraphData data = loadGraphData(db);
+  writeEdgeChanges(db, kAllEdges, Resolver(data).run());
+}
+
+bool resolveEdgesOf(Database& db, const InheritanceSet& before) {
+  GraphData data = loadGraphData(db, true);
+  EdgeMap edges = Resolver(data).run();
+  if (inheritanceOf(db, edges) != before) return false;
+  std::unordered_set<std::int64_t> affected;
+  {
+    Statement q = db.prepare("SELECT id FROM temp.affected_files");
+    while (q.step()) affected.insert(q.columnInt(0));
+  }
+  for (auto it = edges.begin(); it != edges.end();) {  // inheritance of other files: unchanged
+    if (affected.count(data.nodes.at(std::get<0>(it->first)).fileId)) ++it;
+    else it = edges.erase(it);
+  }
+  writeEdgeChanges(db, kAffectedEdges, std::move(edges));
+  return true;
+}
+
+InheritanceSet inheritanceInDatabase(Database& db) {
+  Statement q = db.prepare(
+      "SELECT e.kind, sf.path, sn.qualified_name, tf.path, tn.qualified_name FROM edges e"
+      " JOIN nodes sn ON sn.id = e.source_id JOIN files sf ON sf.id = sn.file_id"
+      " JOIN nodes tn ON tn.id = e.target_id JOIN files tf ON tf.id = tn.file_id"
+      " WHERE e.kind IN ('extends', 'implements')");
+  InheritanceSet result;
+  while (q.step()) {
+    result.insert(q.columnText(0) + "\t" + q.columnText(1) + "\t" + q.columnText(2) + "\t" + q.columnText(3) +
+                  "\t" + q.columnText(4));
+  }
+  return result;
 }
 
 }  // namespace skelton

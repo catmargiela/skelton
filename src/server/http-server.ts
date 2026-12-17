@@ -9,7 +9,9 @@ import type { DatabaseSync } from "node:sqlite";
 
 import { openGraph } from "../core/graph-db.ts";
 import { projectPaths } from "../core/paths.ts";
-import { nodeDetail, projectMap, projectSummary, search } from "./graph-api.ts";
+import { findElement, nodeDetail, projectMap, projectSummary, search } from "./graph-api.ts";
+import { HttpError } from "./http-error.ts";
+import { addProject, listEntries, projectRootFor, removeProject } from "./project-routes.ts";
 
 const CONTENT_TYPES: Record<string, string> = {
   ".html": "text/html; charset=utf-8",
@@ -25,17 +27,10 @@ const CONTENT_TYPES: Record<string, string> = {
 const ALLOWED_HOSTS = new Set(["127.0.0.1", "localhost", "[::1]"]);
 
 export interface AppServerOptions {
-  root: string;     // indexed project
+  root: string;     // project opened at start (others come from the list of known projects)
   webDir: string;   // built web app (index.html + assets)
 }
 
-class HttpError extends Error {
-  readonly status: number;
-  constructor(status: number, message: string) {
-    super(message);
-    this.status = status;
-  }
-}
 
 function sendJson(res: ServerResponse, status: number, body: unknown): void {
   const text = JSON.stringify(body);
@@ -64,6 +59,12 @@ function routeApi(db: DatabaseSync, root: string, url: URL): unknown {
       if (!detail) throw new HttpError(404, "Élément introuvable (le projet a peut-être été réanalysé).");
       return detail;
     }
+    case "/api/trouver": {
+      const chemin = url.searchParams.get("chemin") ?? "";
+      const found = findElement(db, chemin, url.searchParams.get("nom"));
+      if (!found) throw new HttpError(404, "Élément introuvable : il a peut-être été renommé ou déplacé.");
+      return found;
+    }
     case "/api/chercher": {
       const q = (url.searchParams.get("q") ?? "").trim().slice(0, 200);
       const limit = url.searchParams.has("limite") ? positiveInt(url.searchParams.get("limite"), "limite", 100) : 30;
@@ -74,7 +75,7 @@ function routeApi(db: DatabaseSync, root: string, url: URL): unknown {
   }
 }
 
-function serveApi(root: string, url: URL, res: ServerResponse): void {
+function serveGraphApi(root: string, url: URL, res: ServerResponse): void {
   const dbPath = projectPaths(root).dbPath;
   if (!existsSync(dbPath)) throw new HttpError(503, "Projet pas encore analysé : lance « skelton index ».");
   // Opened per request: always the latest index, no lock kept while the indexer writes.
@@ -119,14 +120,25 @@ function serveStatic(webDir: string, url: URL, res: ServerResponse): void {
   res.end(body);
 }
 
-function handle(options: AppServerOptions, req: IncomingMessage, res: ServerResponse): void {
+/** /api/projets accepts GET, POST (add) and DELETE (forget); everything else is read-only. */
+async function route(options: AppServerOptions, req: IncomingMessage, url: URL, res: ServerResponse): Promise<void> {
+  const method = req.method ?? "GET";
+  if (url.pathname === "/api/projets") {
+    if (method === "GET") return sendJson(res, 200, listEntries(options.root));
+    if (method === "POST") return sendJson(res, 201, await addProject(req, options.root));
+    if (method === "DELETE") return sendJson(res, 200, removeProject(url, options.root));
+    throw new HttpError(405, "Méthode non autorisée.");
+  }
+  if (method !== "GET" && method !== "HEAD") throw new HttpError(405, "Méthode non autorisée.");
+  if (url.pathname.startsWith("/api/")) serveGraphApi(projectRootFor(url, options.root), url, res);
+  else serveStatic(options.webDir, url, res);
+}
+
+async function handle(options: AppServerOptions, req: IncomingMessage, res: ServerResponse): Promise<void> {
   try {
     const host = (req.headers.host ?? "").replace(/:\d+$/, "");
     if (!ALLOWED_HOSTS.has(host)) throw new HttpError(403, "Hôte refusé.");
-    if (req.method !== "GET" && req.method !== "HEAD") throw new HttpError(405, "Méthode non autorisée.");
-    const url = new URL(req.url ?? "/", "http://localhost");
-    if (url.pathname.startsWith("/api/")) serveApi(options.root, url, res);
-    else serveStatic(options.webDir, url, res);
+    await route(options, req, new URL(req.url ?? "/", "http://localhost"), res);
   } catch (error) {
     const status = error instanceof HttpError ? error.status : 500;
     const message = error instanceof Error ? error.message : String(error);
@@ -137,7 +149,7 @@ function handle(options: AppServerOptions, req: IncomingMessage, res: ServerResp
 
 /** Starts the server; port 0 picks a free port. Resolves with the server once it listens. */
 export function startAppServer(options: AppServerOptions, port: number): Promise<Server> {
-  const server = createServer((req, res) => handle(options, req, res));
+  const server = createServer((req, res) => void handle(options, req, res));
   return new Promise((resolve, reject) => {
     server.once("error", reject);
     server.listen(port, "127.0.0.1", () => {

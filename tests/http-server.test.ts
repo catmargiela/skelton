@@ -10,8 +10,9 @@ import path from "node:path";
 import { after, before, describe, it } from "node:test";
 
 import { runIndexer } from "../src/core/indexer.ts";
+import { rememberProject } from "../src/core/project-registry.ts";
 import { startAppServer } from "../src/server/http-server.ts";
-import type { NodeDetail, NodeInfo, ProjectMap, ProjectSummary } from "../src/shared/api-types.ts";
+import type { NodeDetail, NodeInfo, ProjectEntry, ProjectMap, ProjectSummary } from "../src/shared/api-types.ts";
 import { copyFixture } from "./helpers.ts";
 
 interface Reply {
@@ -33,6 +34,23 @@ function get(port: number, pathname: string, host = "127.0.0.1"): Promise<Reply>
   });
 }
 
+function send(port: number, method: string, pathname: string, body?: unknown, type = "application/json"): Promise<Reply> {
+  return new Promise((resolve, reject) => {
+    const payload = body === undefined ? "" : JSON.stringify(body);
+    const req = request(
+      { host: "127.0.0.1", port, path: pathname, method, headers: { host: `127.0.0.1:${port}`, "content-type": type } },
+      (res) => {
+        let text = "";
+        res.setEncoding("utf8");
+        res.on("data", (chunk: string) => (text += chunk));
+        res.on("end", () => resolve({ status: res.statusCode ?? 0, type: String(res.headers["content-type"]), body: text }));
+      },
+    );
+    req.on("error", reject);
+    req.end(payload);
+  });
+}
+
 async function getJson<T>(port: number, pathname: string): Promise<T> {
   const reply = await get(port, pathname);
   assert.equal(reply.status, 200, reply.body);
@@ -42,10 +60,12 @@ async function getJson<T>(port: number, pathname: string): Promise<T> {
 describe("web app server", () => {
   let server: Server;
   let port = 0;
+  let root = "";
 
   before(async () => {
-    const root = copyFixture("ts-basic");
+    root = copyFixture("ts-basic");
     await runIndexer(root);
+    rememberProject(root);
     const webDir = mkdtempSync(path.join(os.tmpdir(), "skelton-web-"));
     writeFileSync(path.join(webDir, "index.html"), "<!doctype html><title>skelton</title>");
     server = await startAppServer({ root, webDir }, 0);
@@ -79,6 +99,37 @@ describe("web app server", () => {
     assert.deepEqual(detail.incoming.map((l) => l.node.qualifiedName).sort(), ["UserService.total", "double"]);
     assert.equal(detail.incomingTotal, 2);
     assert.deepEqual(await getJson<NodeInfo[]>(port, "/api/chercher?q="), []);
+  });
+
+  it("finds an element again from its file and name (stable page addresses)", async () => {
+    const method = await getJson<NodeInfo>(port, "/api/trouver?chemin=src/services/user-service.ts&nom=UserService.total");
+    assert.equal(method.kind, "method");
+    const file = await getJson<NodeInfo>(port, "/api/trouver?chemin=src/lib/math.ts");
+    assert.equal(file.kind, "file");
+    assert.equal((await get(port, "/api/trouver?chemin=src/lib/math.ts&nom=absent")).status, 404);
+  });
+
+  it("lists, adds and forgets projects; each one answers on its own", async () => {
+    const other = copyFixture("ts-basic");
+    const added = await send(port, "POST", "/api/projets", { chemin: other });
+    assert.equal(added.status, 201, added.body);
+    const entry = JSON.parse(added.body) as ProjectEntry;
+    assert.equal(entry.state, "ok");
+    const list = await getJson<ProjectEntry[]>(port, "/api/projets");
+    assert.ok(list.some((p) => p.id === entry.id) && list.some((p) => p.isDefault && p.root === root));
+    const summary = await getJson<ProjectSummary>(port, `/api/projet?projet=${entry.id}`);
+    assert.equal(summary.root, other);
+    assert.equal((await send(port, "DELETE", `/api/projets?projet=${entry.id}`)).status, 200);
+    assert.equal((await get(port, `/api/projet?projet=${entry.id}`)).status, 404);
+  });
+
+  it("refuses to add a missing folder, a non-JSON body, or to forget the opened project", async () => {
+    assert.match((await send(port, "POST", "/api/projets", { chemin: "/nulle/part/ici" })).body, /Dossier introuvable/);
+    assert.equal((await send(port, "POST", "/api/projets", { chemin: root }, "text/plain")).status, 415);
+    const list = await getJson<ProjectEntry[]>(port, "/api/projets");
+    const opened = list.find((p) => p.isDefault);
+    assert.equal((await send(port, "DELETE", `/api/projets?projet=${opened?.id}`)).status, 400);
+    assert.equal((await send(port, "PUT", "/api/projet")).status, 405);
   });
 
   it("answers API errors in JSON, in French", async () => {

@@ -66,3 +66,13 @@ export interface NodeDetail {
   incomingTotal: number;  // all of them, even when the lists are cut
   outgoingTotal: number;
 }
+
+/** A project in the list of the web app. */
+export interface ProjectEntry {
+  id: string;
+  name: string;
+  root: string;
+  lastSeen: string;
+  state: "ok" | "missing" | "not-indexed";
+  isDefault: boolean; // the one `skelton ui` was started with
+}

@@ -99,3 +99,19 @@ export function nodeDetail(db: DatabaseSync, id: number): NodeDetail | null {
 export function search(db: DatabaseSync, text: string, limit: number): NodeInfo[] {
   return searchNodes(db, text, null, limit).nodes;
 }
+
+/**
+ * An element from a stable reference (file path, and qualified name for a symbol): node ids
+ * change when a file is analysed again, so the page address uses this instead.
+ */
+export function findElement(db: DatabaseSync, filePath: string, qualifiedName: string | null): NodeInfo | null {
+  const row = qualifiedName
+    ? db
+        .prepare(
+          `SELECT n.id FROM nodes n JOIN files f ON f.id = n.file_id
+           WHERE f.path = ? AND n.qualified_name = ? AND n.kind <> 'file' ORDER BY n.start_line LIMIT 1`,
+        )
+        .get(filePath, qualifiedName)
+    : db.prepare("SELECT n.id FROM nodes n JOIN files f ON f.id = n.file_id WHERE f.path = ? AND n.kind = 'file'").get(filePath);
+  return row ? nodeById(db, Number(row["id"])) : null;
+}

@@ -8,6 +8,10 @@ import { DatabaseSync } from "node:sqlite";
 import { after } from "node:test";
 
 const FIXTURES = path.join(import.meta.dirname, "fixtures");
+
+// Tests (and the skelton processes they start) keep their project list in a temporary folder,
+// never in the real settings of the person running them.
+process.env["SKELTON_HOME"] ??= mkdtempSync(path.join(tmpdir(), "skelton-home-"));
 const created: string[] = [];
 
 after(() => {

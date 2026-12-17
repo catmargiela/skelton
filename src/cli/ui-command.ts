@@ -6,7 +6,9 @@ import { existsSync } from "node:fs";
 import path from "node:path";
 
 import { SkeltonError } from "../core/errors.ts";
+import { ensureGitignored } from "../core/gitignore.ts";
 import { runIndexer } from "../core/indexer.ts";
+import { rememberProject } from "../core/project-registry.ts";
 import { startAppServer } from "../server/http-server.ts";
 
 export const DEFAULT_PORT = 4747;
@@ -38,6 +40,12 @@ export async function uiCommand(root: string, port: number, open: boolean): Prom
   }
   console.log("Mise à jour du plan du projet…");
   await runIndexer(root);
+  rememberProject(root);
+  try {
+    ensureGitignored(root);
+  } catch (error) {
+    console.log(`Attention : .gitignore non mis à jour (${(error as Error).message}).`);
+  }
   let server;
   try {
     server = await startAppServer({ root, webDir: WEB_DIR }, port);

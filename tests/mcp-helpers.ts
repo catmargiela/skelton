@@ -4,7 +4,7 @@
 import path from "node:path";
 
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
+import { getDefaultEnvironment, StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 
 import { createSkeltonServer } from "../src/mcp/server.ts";
@@ -24,7 +24,9 @@ export async function connectInMemory(root: string): Promise<Connected> {
 
 export async function connectStdio(cwd: string, args: string[] = []): Promise<Connected> {
   const cli = path.join(import.meta.dirname, "..", "src", "cli", "main.ts");
-  const transport = new StdioClientTransport({ command: process.execPath, args: [cli, "mcp", ...args], cwd, stderr: "pipe" });
+  // The SDK passes only a few safe variables to the child: give it the test settings folder too.
+  const env = { ...getDefaultEnvironment(), SKELTON_HOME: process.env["SKELTON_HOME"] ?? "" };
+  const transport = new StdioClientTransport({ command: process.execPath, args: [cli, "mcp", ...args], cwd, env, stderr: "pipe" });
   const client = new Client({ name: "test", version: "1" });
   await client.connect(transport);
   return { client, close: () => client.close() };

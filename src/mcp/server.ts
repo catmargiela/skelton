@@ -13,6 +13,7 @@ import { SkeltonError } from "../core/errors.ts";
 import { ensureGitignored } from "../core/gitignore.ts";
 import { openGraph } from "../core/graph-db.ts";
 import { runIndexer } from "../core/indexer.ts";
+import { rememberProject } from "../core/project-registry.ts";
 import { projectPaths } from "../core/paths.ts";
 import { type Answer, registerTools } from "./register-tools.ts";
 
@@ -41,8 +42,9 @@ export function createSkeltonServer(options: ServerOptions): McpServer {
         () => {
           try {
             ensureGitignored(root);
+            rememberProject(root);
           } catch (error) {
-            log(`.gitignore non mis à jour : ${(error as Error).message}`);
+            log(`.gitignore ou liste des projets non mis à jour : ${(error as Error).message}`);
           }
         },
         (error: unknown) => log(`réindexation impossible : ${(error as Error).message}`),

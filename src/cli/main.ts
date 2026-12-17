@@ -10,6 +10,7 @@ import { SkeltonError } from "../core/errors.ts";
 import { ensureGitignored, type GitignoreResult } from "../core/gitignore.ts";
 import { runIndexer } from "../core/indexer.ts";
 import { projectPaths } from "../core/paths.ts";
+import { rememberProject } from "../core/project-registry.ts";
 import { getStatus } from "../core/status.ts";
 import { formatIndexSummary, formatStatus } from "./format.ts";
 import { connectCommand, disconnectCommand, mcpCommand, type Scope } from "./mcp-commands.ts";
@@ -73,6 +74,7 @@ async function indexCommand(rootArg: string | undefined, values: Values): Promis
     excludeTests: values["exclude-tests"] ?? false,
     threads: parseThreads(values.threads),
   });
+  rememberProject(root);
   // The index is built at this point: a .gitignore problem must not hide that.
   let gitignore: GitignoreResult | "failed";
   let gitignoreError = "";

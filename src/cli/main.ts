@@ -12,6 +12,7 @@ import { runIndexer } from "../core/indexer.ts";
 import { projectPaths } from "../core/paths.ts";
 import { getStatus } from "../core/status.ts";
 import { formatIndexSummary, formatStatus } from "./format.ts";
+import { connectCommand, disconnectCommand, mcpCommand, type Scope } from "./mcp-commands.ts";
 
 const HELP = `skelton — le plan de ton projet, pour Claude Code et pour toi.
 
@@ -20,18 +21,24 @@ Utilisation : skelton <commande> [dossier] [options]
 Commandes :
   index [dossier]    Analyse le projet (dossier courant par défaut)
   status [dossier]   Montre l'état de l'index
+  connect            Branche skelton sur Claude Code (tous tes projets)
+  disconnect         Débranche skelton de Claude Code
+  mcp [dossier]      Serveur MCP (lancé par Claude Code, pas par toi)
   help               Affiche cette aide
 
 Options :
   --exclude-tests    (index) Ignore les fichiers et dossiers de tests
   --threads <n>      (index) Nombre de fils d'analyse (par défaut : un par cœur)
   --json             (index, status) Résultat en JSON
+  --scope <portée>   (connect, disconnect) user = tous les projets (défaut),
+                     local = seulement le dossier courant
 `;
 
 const OPTIONS = {
   "exclude-tests": { type: "boolean" },
   threads: { type: "string" },
   json: { type: "boolean" },
+  scope: { type: "string" },
   help: { type: "boolean", short: "h" },
 } as const;
 
@@ -91,6 +98,29 @@ async function statusCommand(rootArg: string | undefined, values: Values): Promi
   console.log(formatStatus(status));
 }
 
+function parseScope(value: string | undefined): Scope | undefined {
+  if (value === undefined) return undefined;
+  if (value === "user" || value === "local" || value === "project") return value;
+  throw new SkeltonError("--scope doit valoir user, local ou project.");
+}
+
+function connect(values: Values): void {
+  const scope = parseScope(values.scope) ?? "user";
+  connectCommand(scope, import.meta.filename);
+  console.log(
+    scope === "user"
+      ? "skelton est branché sur Claude Code pour tous tes projets.\n" +
+          "Ouvre Claude Code dans un projet : il l'indexe au démarrage et peut l'interroger."
+      : `skelton est branché sur Claude Code pour ce dossier (portée ${scope}).`,
+  );
+  console.log("Vérifie avec : claude mcp list");
+}
+
+function disconnect(values: Values): void {
+  const removed = disconnectCommand(parseScope(values.scope));
+  console.log(removed ? "skelton est débranché de Claude Code." : "skelton n'était pas branché sur Claude Code.");
+}
+
 export async function main(argv: string[]): Promise<number> {
   const { values, positionals } = parseArgs({ args: argv, options: OPTIONS, allowPositionals: true, strict: true });
   const [command = "help", target, extra] = positionals;
@@ -101,6 +131,9 @@ export async function main(argv: string[]): Promise<number> {
   }
   if (command === "index") await indexCommand(target, values);
   else if (command === "status") await statusCommand(target, values);
+  else if (command === "mcp") await mcpCommand(target);
+  else if (command === "connect") connect(values);
+  else if (command === "disconnect") disconnect(values);
   else throw new SkeltonError(`Commande inconnue : ${command}. Tape « skelton help ».`);
   return 0;
 }

@@ -29,22 +29,40 @@ std::string stripCommentMarkers(std::string_view text) {
   return out;
 }
 
+// "<summary>Adds.</summary>" -> "Adds."; <see cref="X"/> keeps nothing.
+std::string withoutXmlTags(std::string_view text) {
+  std::string out;
+  bool inTag = false;
+  for (const char c : text) {
+    if (c == '<') inTag = true;
+    if (!inTag) out.push_back(c);
+    if (c == '>') {
+      inTag = false;
+      out.push_back(' ');
+    }
+  }
+  return out;
+}
+
 }  // namespace
 
 std::string commentsAbove(TSNode decl, std::string_view source) {
   std::vector<std::string_view> parts;
+  bool xmlDoc = false;  // C# /// <summary>…</summary>
   int expected = startLine(decl) - 1;
-  for (TSNode prev = ts_node_prev_sibling(decl);; prev = ts_node_prev_sibling(prev)) {
+  for (TSNode prev = ts_node_prev_named_sibling(decl);; prev = ts_node_prev_named_sibling(prev)) {
     const std::string_view type = nodeType(prev);
-    if (type != "comment" && type != "line_comment" && type != "block_comment") break;
+    if (type != "comment" && type != "line_comment" && type != "block_comment" && type != "documentation_comment") break;
     // Rust's line comments include their newline: they end at column 0 of the next line.
     const TSPoint end = ts_node_end_point(prev);
     if (static_cast<int>(end.row) + (end.column == 0 ? 0 : 1) != expected) break;
     parts.insert(parts.begin(), nodeText(prev, source));
+    xmlDoc = xmlDoc || type == "documentation_comment";
     expected = startLine(prev) - 1;
   }
   std::string joined;
   for (const auto part : parts) joined += stripCommentMarkers(part) + " ";
+  if (xmlDoc) joined = withoutXmlTags(joined);
   return truncateUtf8(collapseWhitespace(joined), kMaxDocBytes);
 }
 

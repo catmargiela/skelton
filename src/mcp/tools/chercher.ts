@@ -15,6 +15,15 @@ export interface ChercherArgs {
   budget?: number | undefined;
 }
 
+/** Search results only need a hint of what a symbol does; definition(…) gives the full doc. */
+const MAX_DOC_CHARS = 100;
+
+function firstSentence(doc: string): string {
+  const end = doc.search(/[.!?](\s|$)/);
+  const sentence = end >= 0 ? doc.slice(0, end + 1) : doc;
+  return sentence.length > MAX_DOC_CHARS ? `${sentence.slice(0, MAX_DOC_CHARS - 1)}…` : sentence;
+}
+
 export function chercher(db: DatabaseSync, args: ChercherArgs): string {
   const limit = args.limite ?? 20;
   const kind = args.type ? KIND_BY_FRENCH[args.type] : null;
@@ -27,7 +36,7 @@ export function chercher(db: DatabaseSync, args: ChercherArgs): string {
   out.add(`${total} résultat(s) pour « ${args.nom} »${total > nodes.length ? `, ${nodes.length} premiers` : ""} :`);
   for (const node of nodes) {
     out.add(nodeLine(node));
-    if (node.doc) out.add(`    ${node.doc}`);
+    if (node.doc) out.add(`    ${firstSentence(node.doc)}`);
   }
   out.skip(total - nodes.length);
   return out.finish("augmente « limite » ou « budget », ou précise la recherche");

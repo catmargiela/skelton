@@ -33,13 +33,14 @@ struct Job {
   Outcome outcome = Outcome::Unreadable;
   std::string hash;
   FileExtract extract;
+  bool reparse = false;  // the extractor changed: parse even if the content did not
 };
 
 void processJob(Job& job, Extractor& extractor) {
   const auto source = readFile(job.file->absPath);
   if (!source) return;  // stays Unreadable
   job.hash = hashContent(*source);
-  if (job.stored && job.stored->hash == job.hash) {
+  if (job.stored && job.stored->hash == job.hash && !job.reparse) {
     job.outcome = Outcome::SameContent;
     return;
   }
@@ -82,6 +83,12 @@ std::int64_t unixNow() {
       .count();
 }
 
+std::string readMeta(Database& db, const char* key) {
+  Statement q = db.prepare("SELECT value FROM meta WHERE key = ?");
+  q.bind(1, key);
+  return q.step() ? q.columnText(0) : std::string();
+}
+
 std::int64_t countRows(Database& db, const char* sql) {
   Statement q = db.prepare(sql);
   return q.step() ? q.columnInt(0) : 0;
@@ -93,13 +100,14 @@ void writeMeta(Database& db, const std::string& root, bool excludeTests, std::in
   set.bind(1, "indexed_at").bind(2, std::to_string(now)).run();
   set.bind(1, "indexer_version").bind(2, SKELTON_VERSION).run();
   set.bind(1, "exclude_tests").bind(2, excludeTests ? "1" : "0").run();
+  set.bind(1, "extractor_version").bind(2, std::to_string(kExtractorVersion)).run();
 }
 
 
 // Cheap size/date check: only files that look changed become jobs (read and maybe parsed).
 std::vector<Job> planJobs(const std::vector<SourceFile>& files,
                           const std::unordered_map<std::string, StoredFile>& stored,
-                          std::unordered_set<std::string>& present, IndexSummary& summary) {
+                          std::unordered_set<std::string>& present, bool reparseAll, IndexSummary& summary) {
   std::vector<Job> jobs;
   for (const auto& file : files) {
     if (file.size > kMaxFileBytes) {
@@ -109,11 +117,11 @@ std::vector<Job> planJobs(const std::vector<SourceFile>& files,
     present.insert(file.relPath);
     const auto it = stored.find(file.relPath);
     const StoredFile* previous = it == stored.end() ? nullptr : &it->second;
-    if (previous && previous->size == file.size && previous->mtime == file.mtime) {
+    if (previous && previous->size == file.size && previous->mtime == file.mtime && !reparseAll) {
       ++summary.filesUnchanged;
       continue;
     }
-    jobs.push_back({&file, previous, Outcome::Unreadable, {}, {}});
+    jobs.push_back({&file, previous, Outcome::Unreadable, {}, {}, reparseAll});
   }
   return jobs;
 }
@@ -162,7 +170,9 @@ IndexSummary runIndex(const Options& options) {
   Transaction tx(db);
   const auto stored = loadStoredFiles(db);
   std::unordered_set<std::string> present;
-  std::vector<Job> jobs = planJobs(files, stored, present, summary);
+  // A newer extractor finds different things in the same files: re-read them all once.
+  const bool reparseAll = readMeta(db, "extractor_version") != std::to_string(kExtractorVersion);
+  std::vector<Job> jobs = planJobs(files, stored, present, reparseAll, summary);
   runJobs(jobs, options.threads);
   const std::int64_t now = unixNow();
   // Links only change when files do: skip the project-wide pass on a no-op run.

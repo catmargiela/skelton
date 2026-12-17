@@ -17,7 +17,7 @@ export interface FichierResumeArgs {
 /** Symbols as an indented tree: classes, then their methods below them. */
 function addOutline(db: DatabaseSync, parent: NodeInfo["id"], depth: number, out: BudgetedText): void {
   for (const child of childrenOf(db, parent)) {
-    out.add(`${"  ".repeat(depth)}${nodeLine(child)}`);
+    out.add(`${"  ".repeat(depth)}${nodeLine(child, { inFile: true })}`);
     if (child.kind === "class" || child.kind === "interface") addOutline(db, child.id, depth + 1, out);
   }
 }

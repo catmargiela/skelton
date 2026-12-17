@@ -40,7 +40,7 @@ function describeMembers(db: DatabaseSync, node: NodeInfo, out: BudgetedText): v
   const members = childrenOf(db, node.id);
   if (members.length === 0) return;
   out.add(`Membres (${members.length}) :`);
-  for (const member of members) out.add(`  ${nodeLine(member)}`);
+  for (const member of members) out.add(`  ${nodeLine(member, { inFile: true })}`);
 }
 
 function addCode(root: string, node: NodeInfo, full: boolean, out: BudgetedText): void {
@@ -70,7 +70,7 @@ export function definition(db: DatabaseSync, root: string, args: DefinitionArgs)
   const matches = findSymbols(db, args.symbole);
   if (matches.length === 0) {
     const close = searchNodes(db, args.symbole, null, 5).nodes;
-    const hint = close.length > 0 ? `\nProches :\n${close.map(nodeLine).join("\n")}` : "";
+    const hint = close.length > 0 ? `\nProches :\n${close.map((n) => nodeLine(n)).join("\n")}` : "";
     return `Aucun symbole nommé « ${args.symbole} ».${hint}`;
   }
   const out = new BudgetedText(args.budget ?? DEFAULT_BUDGET);

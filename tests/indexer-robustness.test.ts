@@ -60,6 +60,34 @@ describe("indexer robustness", () => {
     assert.equal(summary.filesScanned, 7);
   });
 
+  it("ignores locals of file-level callbacks and strips comments from signatures", async () => {
+    const root = copyFixture("ts-basic");
+    writeFileSync(
+      path.join(root, "src/setup.ts"),
+      [
+        "describe(() => { const local = 1; });",
+        "export const load = (",
+        "  /** where from */ url: string, // trailing note",
+        ") => url;",
+        "",
+      ].join("\n"),
+    );
+    await runIndexer(root);
+    assert.deepEqual(queryAll(root, "SELECT name FROM nodes WHERE name = 'local'"), []);
+    const [load] = queryAll(root, "SELECT signature FROM nodes WHERE name = 'load'");
+    assert.equal(load?.["signature"], "const load = ( url: string, )");
+  });
+
+  it("parses every file again once when the extractor version changes", async () => {
+    const root = copyFixture("ts-basic");
+    await runIndexer(root);
+    const db = new DatabaseSync(path.join(root, ".skelton", "graph.db"));
+    db.exec("UPDATE meta SET value = '0' WHERE key = 'extractor_version'");
+    db.close();
+    assert.equal((await runIndexer(root)).filesIndexed, 10);
+    assert.equal((await runIndexer(root)).filesIndexed, 0);
+  });
+
   it("gives the same links on every run", async () => {
     const a = copyFixture("ts-basic");
     const b = copyFixture("ts-basic");

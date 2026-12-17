@@ -63,7 +63,7 @@ std::string signatureFor(TSNode decl, TSNode body, std::string_view source, std:
   if (!ts_node_is_null(body) && ts_node_start_byte(body) > ts_node_start_byte(decl)) {
     text = text.substr(0, ts_node_start_byte(body) - ts_node_start_byte(decl));
   }
-  std::string sig = collapseWhitespace(text);
+  std::string sig = collapseWhitespace(stripComments(text));
   // "const f = (a) =>" -> "const f = (a)" ; "const x =" -> "const x". A '>' alone (generics) is kept.
   auto trimEnd = [&sig] { while (!sig.empty() && (sig.back() == ' ' || sig.back() == '{')) sig.pop_back(); };
   trimEnd();
@@ -94,6 +94,14 @@ TSNode wrappedFunction(TSNode value, std::string_view source) {
     if (isFunctionNode(arg)) return arg;
   }
   return TSNode{};
+}
+
+// True for `const x = …` written directly in the file (possibly after `export`).
+bool isModuleLevel(TSNode declaration) {
+  if (ts_node_is_null(declaration)) return false;
+  TSNode parent = ts_node_parent(declaration);
+  if (nodeType(parent) == "export_statement") parent = ts_node_parent(parent);
+  return nodeType(parent) == "program";
 }
 
 struct Frame {
@@ -203,6 +211,9 @@ class Walker {
     if (nodeType(name) != "identifier") return;  // destructuring: no single name
     TSNode fn = ts_node_is_null(value) ? TSNode{} : (isFunctionNode(value) ? value : wrappedFunction(value, ctx_.source));
     const TSNode declaration = ts_node_parent(f.node);
+    // Inside an anonymous callback at file level (describe(() => { const x … })), the nearest
+    // symbol is the file, but x is a local: not worth a node.
+    if (f.parent == 0 && !isModuleLevel(declaration)) return;
     const std::string keyword = ts_node_is_null(declaration)
                                     ? std::string()
                                     : std::string(nodeText(ts_node_child(declaration, 0), ctx_.source));

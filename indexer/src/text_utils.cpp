@@ -85,6 +85,25 @@ bool endsWith(std::string_view s, std::string_view suffix) {
 
 namespace skelton {
 
+std::string stripComments(std::string_view text) {
+  std::string out;
+  out.reserve(text.size());
+  for (std::size_t i = 0; i < text.size(); ++i) {
+    if (text[i] == '/' && i + 1 < text.size() && text[i + 1] == '*') {
+      const auto end = text.find("*/", i + 2);
+      i = end == std::string_view::npos ? text.size() : end + 1;
+      out.push_back(' ');
+    } else if (text[i] == '/' && i + 1 < text.size() && text[i + 1] == '/' && (i == 0 || text[i - 1] != ':')) {
+      const auto end = text.find('\n', i);  // keep "https://": a URL is not a comment
+      i = end == std::string_view::npos ? text.size() : end;
+      out.push_back(' ');
+    } else {
+      out.push_back(text[i]);
+    }
+  }
+  return out;
+}
+
 std::string identifierTerms(std::string_view name) {
   std::string out;
   auto isUpper = [](char c) { return c >= 'A' && c <= 'Z'; };

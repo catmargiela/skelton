@@ -8,6 +8,10 @@
 
 namespace skelton {
 
+// Bump when the extractor finds different things in the same source (new symbol kinds,
+// signature format…): every file is then parsed again once, even if unchanged.
+constexpr int kExtractorVersion = 2;
+
 enum class Exported { No = 0, Named = 1, Default = 2 };
 
 struct Symbol {

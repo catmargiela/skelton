@@ -4,22 +4,40 @@
 import type { NodeInfo } from "./graph-queries.ts";
 import { frenchKind } from "./kinds.ts";
 
+/** Longer signatures are cut: definition(…) shows the code when the full one matters. */
+const MAX_SIGNATURE_CHARS = 140;
+
 export function location(node: Pick<NodeInfo, "path" | "startLine" | "endLine">): string {
-  return node.startLine === node.endLine
-    ? `${node.path}:${node.startLine}`
-    : `${node.path}:${node.startLine}-${node.endLine}`;
+  return `${node.path}:${lines(node)}`;
+}
+
+function lines(node: Pick<NodeInfo, "startLine" | "endLine">): string {
+  return node.startLine === node.endLine ? `${node.startLine}` : `${node.startLine}-${node.endLine}`;
 }
 
 function exportTag(node: NodeInfo): string {
   return node.exported === 2 ? " · export default" : node.exported === 1 ? " · export" : "";
 }
 
-/** "[fonction] add(a: number, b: number): number — src/lib/math.ts:2-4 · export" */
-export function nodeLine(node: NodeInfo): string {
+function shortSignature(node: NodeInfo): string {
+  const signature = node.signature || node.name;
+  return signature.length > MAX_SIGNATURE_CHARS ? `${signature.slice(0, MAX_SIGNATURE_CHARS - 1)}…` : signature;
+}
+
+export interface LineOptions {
+  /** The file is already known from the context (file outline, class members): print lines only. */
+  inFile?: boolean;
+}
+
+/**
+ * "[fonction] add(a: number, b: number): number — src/lib/math.ts:2-4 · export"
+ * or, with inFile: "[methode] find(id: string): User | undefined — l.17-20"
+ */
+export function nodeLine(node: NodeInfo, options: LineOptions = {}): string {
   if (node.kind === "file") return `[fichier] ${node.path} (${node.endLine} lignes)`;
-  const label = node.signature || node.qualifiedName;
-  const qualified = node.qualifiedName !== node.name && !label.includes(node.qualifiedName)
-    ? ` (${node.qualifiedName})`
-    : "";
-  return `[${frenchKind(node.kind)}] ${label}${qualified} — ${location(node)}${exportTag(node)}`;
+  const signature = shortSignature(node);
+  const owner = node.qualifiedName.includes(".") ? node.qualifiedName.slice(0, node.qualifiedName.lastIndexOf(".")) : "";
+  const ownerTag = owner && !options.inFile ? ` (dans ${owner})` : "";
+  const where = options.inFile ? `l.${lines(node)}` : location(node);
+  return `[${frenchKind(node.kind)}] ${signature}${ownerTag} — ${where}${exportTag(node)}`;
 }

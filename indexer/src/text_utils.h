@@ -37,6 +37,9 @@ bool endsWith(std::string_view s, std::string_view suffix);
 
 namespace skelton {
 
+// Removes /* … */ and // … comments (signatures are shown on one line).
+std::string stripComments(std::string_view text);
+
 // Words of an identifier, lowercased, for search: "getUserById" -> "get user by id",
 // "HTTPServer_v2" -> "http server v2".
 std::string identifierTerms(std::string_view name);

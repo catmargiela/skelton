@@ -73,11 +73,14 @@ export function searchNodes(db: DatabaseSync, text: string, kind: string | null,
       `SELECT ${NODE_COLUMNS} FROM nodes_fts
        JOIN nodes n ON n.id = nodes_fts.rowid JOIN files f ON f.id = n.file_id
        WHERE ${where}
-       ORDER BY (n.name = :exact) DESC, (lower(n.name) = lower(:exact)) DESC, n.kind = 'file',
+       ORDER BY (n.name = :exact) DESC,
+                (lower(n.name) = :squashed) DESC,               -- "restore elements" = restoreElements
+                n.kind IN ('variable', 'file'),                 -- declarations before constants and files
+                (f.path LIKE '%test%' OR f.path LIKE '%spec%'), -- application code before its tests
                 bm25(nodes_fts, 10.0, 4.0, 2.0, 1.0), n.exported DESC, f.path
        LIMIT :limit`,
     )
-    .all({ ...filter, exact: text, limit });
+    .all({ ...filter, exact: text, squashed: text.toLowerCase().replace(/[\s_\-.]+/g, ""), limit });
   return { nodes: rows.map(toNode), total: Number(totalRow?.["c"] ?? 0) };
 }
 

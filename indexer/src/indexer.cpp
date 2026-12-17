@@ -72,11 +72,12 @@ std::int64_t countRows(Database& db, const char* sql) {
   return q.step() ? q.columnInt(0) : 0;
 }
 
-void writeMeta(Database& db, const std::string& root, std::int64_t now) {
+void writeMeta(Database& db, const std::string& root, bool excludeTests, std::int64_t now) {
   Statement set = db.prepare("INSERT OR REPLACE INTO meta(key, value) VALUES (?, ?)");
   set.bind(1, "project_root").bind(2, root).run();
   set.bind(1, "indexed_at").bind(2, std::to_string(now)).run();
   set.bind(1, "indexer_version").bind(2, SKELTON_VERSION).run();
+  set.bind(1, "exclude_tests").bind(2, excludeTests ? "1" : "0").run();
 }
 
 }  // namespace
@@ -137,7 +138,7 @@ IndexSummary runIndex(const Options& options) {
     }
   }
   resolveEdges(db);
-  writeMeta(db, toUtf8(root), now);
+  writeMeta(db, toUtf8(root), options.excludeTests, now);
   tx.commit();
 
   summary.filesWithErrors = countRows(db, "SELECT COUNT(*) FROM files WHERE has_errors = 1");

@@ -1,0 +1,25 @@
+{
+  "name": "skelton",
+  "version": "0.1.0",
+  "description": "Local map of a codebase (code graph) for Claude Code and for humans.",
+  "type": "module",
+  "license": "MIT",
+  "private": true,
+  "bin": {
+    "skelton": "dist/cli/main.js"
+  },
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "build:indexer": "cmake -S indexer -B indexer/build -DCMAKE_BUILD_TYPE=Release && cmake --build indexer/build --config Release",
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc --noEmit",
+    "test": "node --test \"tests/**/*.test.ts\"",
+    "skelton": "node src/cli/main.ts"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.12",
+    "typescript": "7.0.2"
+  }
+}

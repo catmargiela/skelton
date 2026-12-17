@@ -181,7 +181,7 @@ ModuleResolver::ModuleResolver(std::unordered_map<std::string, std::int64_t> fil
     if (!endsWith(path, ".go")) continue;
     const std::string dir(dirName(path));
     const std::string_view base = std::string_view(path).substr(dir.empty() ? 0 : dir.size() + 1);
-    const std::string_view folder = dir.substr(dir.rfind('/') == std::string::npos ? 0 : dir.rfind('/') + 1);
+    const std::string folder = dir.substr(dir.rfind('/') == std::string::npos ? 0 : dir.rfind('/') + 1);
     auto rank = [&](std::string_view p, std::string_view b) {
       const bool test = endsWith(p, "_test.go");
       const bool named = b.substr(0, b.size() - 3) == folder;

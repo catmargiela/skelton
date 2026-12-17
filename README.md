@@ -9,7 +9,7 @@ appelle qui. Ce plan sert à deux choses :
 
 Tout se passe sur ton ordinateur : aucune IA, aucun envoi sur Internet, aucun coût.
 
-> État actuel : **étape 6 sur 10**. L'analyse des projets TypeScript, JavaScript et Python fonctionne
+> État actuel : **étape 6 sur 10**. L'analyse des projets TypeScript, JavaScript, Python et Go fonctionne
 > (`index`, `status`), Claude Code peut interroger le plan (`connect`) et tu peux le voir dans
 > ton navigateur (`ui`). Le reste arrive étape par étape.
 

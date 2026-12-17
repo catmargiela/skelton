@@ -22,6 +22,7 @@ std::string languageForPath(std::string_view relPath) {
     if (endsWith(relPath, ext)) return "javascript";
   }
   if (endsWith(relPath, ".py")) return "python";
+  if (endsWith(relPath, ".go")) return "go";
   return "";
 }
 

@@ -1,5 +1,6 @@
 #include "resolver.h"
 
+#include <algorithm>
 #include <optional>
 #include <unordered_set>
 
@@ -43,7 +44,17 @@ struct Lookup {
 
 class Resolver {
  public:
-  Resolver(GraphData& g, const ModuleConfig& config) : g_(g), modules_(buildPathIndex(g), config) {}
+  Resolver(GraphData& g, const ModuleConfig& config) : g_(g), modules_(buildPathIndex(g), config) {
+    for (const auto& [fileId, path] : g_.filePaths) {
+      if (sharesFolderScope(path)) folders_[std::string(folderOf(path))].push_back(fileId);
+    }
+    // By path, not by id: ids change when a file is analysed again, the order must not.
+    for (auto& [folder, files] : folders_) {
+      std::sort(files.begin(), files.end(),
+                [this](std::int64_t a, std::int64_t b) { return g_.filePaths.at(a) < g_.filePaths.at(b); });
+    }
+    attachDetachedMethods();
+  }
 
   EdgeMap run() {
     resolveImports();
@@ -63,6 +74,43 @@ class Resolver {
   EdgeMap edges_;
   std::unordered_map<std::int64_t, Resolved> baseClass_;     // class id -> class it extends
   std::unordered_map<std::int64_t, Resolved> instanceOf_;    // variable id -> class it holds
+  std::unordered_map<std::string, std::vector<std::int64_t>> folders_;  // folder-scoped files (Go)
+  std::unordered_map<std::int64_t, std::int64_t> ownerClass_;  // detached method id -> its type
+
+  // The files whose top-level names a file sees without importing them: itself first, then for
+  // Go every other file of its folder, by path.
+  std::vector<std::int64_t> scopeFiles(std::int64_t fileId) const {
+    std::vector<std::int64_t> files{fileId};
+    const std::string& path = g_.filePaths.at(fileId);
+    if (!sharesFolderScope(path)) return files;
+    if (const auto it = folders_.find(std::string(folderOf(path))); it != folders_.end()) {
+      for (const std::int64_t other : it->second) {
+        if (other != fileId) files.push_back(other);
+      }
+    }
+    return files;
+  }
+
+  // "Server.Start" declared in a file of the package where `type Server` is.
+  void attachDetachedMethods() {
+    for (const std::int64_t id : g_.detachedMethods) {
+      const NodeRow& method = g_.nodes.at(id);
+      const auto dot = method.qualifiedName.rfind('.');
+      if (dot == std::string::npos) continue;
+      const std::string owner = method.qualifiedName.substr(0, dot);
+      for (const std::int64_t fileId : scopeFiles(method.fileId)) {
+        const auto scope = g_.topLevel.find(fileId);
+        if (scope == g_.topLevel.end()) continue;
+        const auto it = scope->second.find(owner);
+        if (it == scope->second.end()) continue;
+        const std::string& kind = g_.nodes.at(it->second).kind;
+        if (kind != "class" && kind != "interface") continue;
+        g_.members[it->second].try_emplace(method.name, id);
+        ownerClass_.emplace(id, it->second);
+        break;
+      }
+    }
+  }
 
   static std::unordered_map<std::string, std::int64_t> buildPathIndex(const GraphData& g) {
     std::unordered_map<std::string, std::int64_t> index;
@@ -85,17 +133,8 @@ class Resolver {
   // Symbol exported by a file under `name` ("default" for the default export), following re-exports.
   std::optional<Resolved> exportedSymbol(std::int64_t fileId, const std::string& name, int depth) const {
     if (depth > kMaxDepth) return std::nullopt;
-    if (auto scope = g_.topLevel.find(fileId); scope != g_.topLevel.end()) {
-      if (name == "default") {
-        std::int64_t first = 0;  // lowest id: deterministic even with several candidates
-        for (const auto& [symbolName, id] : scope->second) {
-          if (g_.nodes.at(id).exported == 2 && (first == 0 || id < first)) first = id;
-        }
-        if (first != 0) return Resolved{first, false};
-      } else if (auto it = scope->second.find(name);
-                 it != scope->second.end() && g_.nodes.at(it->second).exported != 0) {
-        return Resolved{it->second, false};
-      }
+    for (const std::int64_t scopeFile : scopeFiles(fileId)) {
+      if (auto found = exportedHere(scopeFile, name)) return found;
     }
     const auto bindings = g_.bindings.find(fileId);
     if (bindings == g_.bindings.end()) return std::nullopt;
@@ -110,6 +149,23 @@ class Resolver {
       const std::string& forwarded = b.localName == "*" ? name : b.importedName;
       if (auto found = exportedSymbol(target->fileId, forwarded, depth + 1)) {
         return Resolved{found->id, found->inferred || target->inferred};
+      }
+    }
+    return std::nullopt;
+  }
+
+  // A symbol of this very file exported under `name`.
+  std::optional<Resolved> exportedHere(std::int64_t fileId, const std::string& name) const {
+    if (auto scope = g_.topLevel.find(fileId); scope != g_.topLevel.end()) {
+      if (name == "default") {
+        std::int64_t first = 0;  // lowest id: deterministic even with several candidates
+        for (const auto& [symbolName, id] : scope->second) {
+          if (g_.nodes.at(id).exported == 2 && (first == 0 || id < first)) first = id;
+        }
+        if (first != 0) return Resolved{first, false};
+      } else if (auto it = scope->second.find(name);
+                 it != scope->second.end() && g_.nodes.at(it->second).exported != 0) {
+        return Resolved{it->second, false};
       }
     }
     return std::nullopt;
@@ -131,8 +187,12 @@ class Resolver {
         return {found, false};
       }
     }
-    if (auto scope = g_.topLevel.find(fileId); scope != g_.topLevel.end()) {
-      if (auto it = scope->second.find(name); it != scope->second.end()) return {Resolved{it->second, false}, false};
+    for (const std::int64_t scopeFile : scopeFiles(fileId)) {  // this file, or its whole Go package
+      if (auto scope = g_.topLevel.find(scopeFile); scope != g_.topLevel.end()) {
+        if (auto it = scope->second.find(name); it != scope->second.end()) {
+          return {Resolved{it->second, false}, false};
+        }
+      }
     }
     return fromWildcardImport(fileId, name);
   }
@@ -189,6 +249,7 @@ class Resolver {
     for (int depth = 0; nodeId != 0 && depth < 32; ++depth) {
       const NodeRow& n = g_.nodes.at(nodeId);
       if (n.kind == "class") return nodeId;
+      if (auto owner = ownerClass_.find(nodeId); owner != ownerClass_.end()) return owner->second;
       nodeId = n.parentId;
     }
     return 0;
@@ -197,6 +258,9 @@ class Resolver {
   std::optional<Resolved> resolvePlain(const RefRow& r) const {
     const Lookup local = lookupInFile(r.fileId, r.name);
     if (local.symbol || local.external) return local.symbol;
+    // Go sees only its package and its imports: a plain name found in neither is a built-in
+    // (len, append, panic…), never a symbol of another package.
+    if (sharesFolderScope(g_.filePaths.at(r.fileId))) return std::nullopt;
     if (r.kind == "new") return uniqueByName(r.name, {"class"});
     if (r.kind == "extends") return uniqueByName(r.name, {"class", "interface"});
     if (r.kind == "implements") return uniqueByName(r.name, {"interface", "class"});

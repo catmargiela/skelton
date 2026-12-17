@@ -18,6 +18,7 @@ struct NodeRow {
   std::string kind;
   std::string name;
   int exported = 0;
+  std::string qualifiedName;
 };
 
 struct BindingRow {
@@ -48,6 +49,7 @@ struct GraphData {
   std::unordered_map<std::int64_t, Scope> members;             // class id -> methods
   std::unordered_map<std::string, std::vector<std::int64_t>> byName;  // every symbol, project-wide
   std::unordered_map<std::int64_t, std::vector<BindingRow>> bindings;  // file id -> bindings
+  std::vector<std::int64_t> detachedMethods;  // methods declared outside their type (Go: "Server.Start")
   std::vector<RefRow> refs;
   std::vector<ImportRow> imports;
 };

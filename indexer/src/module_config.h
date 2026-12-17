@@ -32,9 +32,15 @@ struct LocalPackage {
   std::vector<std::pair<std::string, std::vector<std::string>>> subpaths;
 };
 
+// A go.mod: imports starting with `path` are folders under `dir`.
+struct GoModule {
+  std::string dir, path;
+};
+
 struct ModuleConfig {
   std::vector<ConfigScope> scopes;                      // deepest folders first
   std::unordered_map<std::string, LocalPackage> packages;
+  std::vector<GoModule> goModules;                      // longest module path first
   std::string fingerprint;  // changes when any of these files change: links must be redone
 };
 

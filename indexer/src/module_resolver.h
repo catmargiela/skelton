@@ -16,13 +16,19 @@ struct ModuleTarget {
   bool inferred = false;  // true when found through a guess, not a rule of the project
 };
 
+// True for languages where every file of a folder shares one scope (a Go package): their
+// top-level names are visible to each other without an import.
+bool sharesFolderScope(std::string_view path);
+
+// "a/b/c.go" -> "a/b"; "" at the root.
+std::string_view folderOf(std::string_view path);
+
 // "a/./b/../c" -> "a/c". Returns nullopt when the path climbs above the project root.
 std::optional<std::string> normalizePath(std::string_view path);
 
 class ModuleResolver {
  public:
-  ModuleResolver(std::unordered_map<std::string, std::int64_t> fileIdsByPath, const ModuleConfig& config)
-      : files_(std::move(fileIdsByPath)), config_(config) {}
+  ModuleResolver(std::unordered_map<std::string, std::int64_t> fileIdsByPath, const ModuleConfig& config);
 
   // nullopt for packages (react, lodash…) and anything outside the project.
   std::optional<ModuleTarget> resolve(std::string_view fromPath, std::string_view specifier) const;
@@ -40,6 +46,8 @@ class ModuleResolver {
   std::optional<ModuleTarget> guess(std::string_view specifier) const;
   std::optional<std::int64_t> findPython(const std::string& base) const;
   std::optional<ModuleTarget> resolvePython(std::string_view fromPath, std::string_view specifier) const;
+  std::optional<ModuleTarget> resolveGo(std::string_view specifier) const;
+  std::unordered_map<std::string, std::int64_t> goPackages_;  // folder -> the file that stands for it
   std::unordered_map<std::string, std::int64_t> files_;
   const ModuleConfig& config_;
 };

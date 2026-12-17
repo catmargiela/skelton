@@ -10,11 +10,13 @@ GraphData loadGraphData(Database& db, bool affectedOnly) {
   }
   {
     Statement q =
-        db.prepare("SELECT id, file_id, COALESCE(parent_id, 0), kind, name, exported FROM nodes ORDER BY id");
+        db.prepare("SELECT id, file_id, COALESCE(parent_id, 0), kind, name, exported, qualified_name FROM nodes"
+                   " ORDER BY id");
     while (q.step()) {
       const std::int64_t id = q.columnInt(0);
       g.nodeOrder.push_back(id);
-      NodeRow n{q.columnInt(1), q.columnInt(2), q.columnText(3), q.columnText(4), static_cast<int>(q.columnInt(5))};
+      NodeRow n{q.columnInt(1), q.columnInt(2), q.columnText(3), q.columnText(4), static_cast<int>(q.columnInt(5)),
+                q.columnText(6)};
       if (n.kind == "file") {
         g.fileNodes[n.fileId] = id;
       } else {
@@ -30,7 +32,9 @@ GraphData loadGraphData(Database& db, bool affectedOnly) {
     if (n.kind == "file" || n.parentId == 0) continue;
     const auto parent = g.nodes.find(n.parentId);
     if (parent == g.nodes.end()) continue;
-    if (parent->second.kind == "file") {
+    if (parent->second.kind == "file" && n.kind == "method") {
+      g.detachedMethods.push_back(id);  // its type is found by the resolver, maybe in another file
+    } else if (parent->second.kind == "file") {
       g.topLevel[n.fileId].try_emplace(n.name, id);
     } else if (parent->second.kind == "class") {
       g.members[n.parentId].try_emplace(n.name, id);

@@ -11,6 +11,7 @@ constexpr std::string_view kDefaultIgnores[] = {
     ".git/",   ".skelton/", "node_modules/", "dist/",   "build/",  "out/",
     ".next/",  ".nuxt/",    ".turbo/",       ".vercel/", "coverage/", ".cache/",
     "__pycache__/", ".venv/", "venv/",       "*.min.js", "*.bundle.js",
+    "vendor/", "target/", ".gradle/", "obj/",  // Go/PHP/Ruby dependencies, Rust/Java/C# builds
 };
 
 constexpr std::string_view kTestDirs[] = {"__tests__", "__mocks__", "test", "tests", "e2e"};

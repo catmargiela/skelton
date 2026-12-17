@@ -1,0 +1,81 @@
+#include "extractor_languages.h"
+
+#include <vector>
+
+#include "text_utils.h"
+
+namespace skelton::detail {
+
+namespace {
+
+constexpr std::size_t kMaxSignatureBytes = 200;
+constexpr std::size_t kMaxDocBytes = 300;
+
+std::string stripCommentMarkers(std::string_view text) {
+  std::string out;
+  bool lineStart = true;
+  for (std::size_t i = 0; i < text.size(); ++i) {
+    const char c = text[i];
+    if (c == '\n') {
+      lineStart = true;
+      out.push_back(' ');
+      continue;
+    }
+    if (lineStart && (c == ' ' || c == '\t' || c == '/' || c == '*' || c == '#' || c == '!')) continue;
+    lineStart = false;
+    if (c == '*' && i + 1 < text.size() && text[i + 1] == '/') break;
+    out.push_back(c);
+  }
+  return out;
+}
+
+}  // namespace
+
+std::string commentsAbove(TSNode decl, std::string_view source) {
+  std::vector<std::string_view> parts;
+  int expected = startLine(decl) - 1;
+  for (TSNode prev = ts_node_prev_sibling(decl);; prev = ts_node_prev_sibling(prev)) {
+    const std::string_view type = nodeType(prev);
+    if ((type != "comment" && type != "line_comment" && type != "block_comment") || endLine(prev) != expected) break;
+    parts.insert(parts.begin(), nodeText(prev, source));
+    expected = startLine(prev) - 1;
+  }
+  std::string joined;
+  for (const auto part : parts) joined += stripCommentMarkers(part) + " ";
+  return truncateUtf8(collapseWhitespace(joined), kMaxDocBytes);
+}
+
+std::string headerOf(TSNode decl, TSNode body, std::string_view source) {
+  std::string_view text = nodeText(decl, source);
+  if (!ts_node_is_null(body) && ts_node_start_byte(body) > ts_node_start_byte(decl)) {
+    text = text.substr(0, ts_node_start_byte(body) - ts_node_start_byte(decl));
+  }
+  std::string sig = collapseWhitespace(stripComments(text));
+  while (!sig.empty() && (sig.back() == '{' || sig.back() == ':' || sig.back() == ' ' || sig.back() == '=')) {
+    sig.pop_back();
+  }
+  return truncateUtf8(sig, kMaxSignatureBytes);
+}
+
+int addSymbol(FileExtract& out, int parent, std::string kind, std::string_view name, TSNode decl,
+              std::string signature, std::string doc, Exported exported, std::string qualifiedName) {
+  Symbol s;
+  s.parent = parent;
+  s.kind = std::move(kind);
+  s.name = std::string(name);
+  if (qualifiedName.empty()) {
+    qualifiedName = parent > 0 ? out.symbols[static_cast<std::size_t>(parent)].qualifiedName + "." + s.name : s.name;
+  }
+  s.qualifiedName = std::move(qualifiedName);
+  s.signature = std::move(signature);
+  s.doc = std::move(doc);
+  s.startLine = startLine(decl);
+  s.endLine = endLine(decl);
+  s.exported = exported;
+  out.symbols.push_back(std::move(s));
+  return static_cast<int>(out.symbols.size()) - 1;
+}
+
+bool startsUppercase(std::string_view name) { return !name.empty() && name.front() >= 'A' && name.front() <= 'Z'; }
+
+}  // namespace skelton::detail

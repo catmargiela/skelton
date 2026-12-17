@@ -2,6 +2,8 @@
 
 #include <map>
 
+#include "module_resolver.h"
+
 namespace skelton {
 
 namespace {
@@ -60,6 +62,24 @@ std::unordered_set<std::int64_t> importersOf(Database& db, const std::vector<std
   return found;
 }
 
+// Go: the files of a folder share their names and their types' methods, so a change in one
+// can change how the others resolve.
+void addFolderSiblings(Database& db, const std::string& path, std::unordered_set<std::int64_t>& files) {
+  if (!sharesFolderScope(path)) return;
+  const std::string folder(folderOf(path));
+  Statement q = db.prepare("SELECT id, path FROM files WHERE path LIKE ? ESCAPE '\\'");
+  std::string pattern;
+  for (const char c : folder) {
+    if (c == '%' || c == '_' || c == '\\') pattern.push_back('\\');
+    pattern.push_back(c);
+  }
+  q.bind(1, folder.empty() ? std::string("%") : pattern + "/%");
+  while (q.step()) {
+    const std::string sibling = q.columnText(1);
+    if (sharesFolderScope(sibling) && folderOf(sibling) == folder) files.insert(q.columnInt(0));
+  }
+}
+
 std::int64_t countFiles(Database& db) {
   Statement q = db.prepare("SELECT COUNT(*) FROM files");
   return q.step() ? q.columnInt(0) : 0;
@@ -90,6 +110,7 @@ void updateLinks(Database& db, const LinkSnapshot& before, const std::vector<std
         const std::int64_t id = byPath.columnInt(0);
         affected.insert(id);
         describeSymbols(db, id, symbols);
+        addFolderSiblings(db, path, affected);
       }
       byPath.reset();
     }

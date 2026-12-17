@@ -1,5 +1,6 @@
 #include "module_resolver.h"
 
+#include <tuple>
 #include <vector>
 
 #include "text_utils.h"
@@ -18,6 +19,10 @@ std::string_view dirName(std::string_view path) {
 }
 
 }  // namespace
+
+bool sharesFolderScope(std::string_view path) { return endsWith(path, ".go"); }
+
+std::string_view folderOf(std::string_view path) { return dirName(path); }
 
 std::optional<std::string> normalizePath(std::string_view path) {
   std::vector<std::string_view> parts;
@@ -167,6 +172,46 @@ std::optional<ModuleTarget> ModuleResolver::guess(std::string_view specifier) co
   return std::nullopt;
 }
 
+ModuleResolver::ModuleResolver(std::unordered_map<std::string, std::int64_t> fileIdsByPath, const ModuleConfig& config)
+    : files_(std::move(fileIdsByPath)), config_(config) {
+  // A Go package is a folder. Its imports link to one file: the one named like the folder
+  // (http/http.go), else the first one by name; test files only when there is nothing else.
+  std::unordered_map<std::string, std::string> chosen;
+  for (const auto& [path, id] : files_) {
+    if (!endsWith(path, ".go")) continue;
+    const std::string dir(dirName(path));
+    const std::string_view base = std::string_view(path).substr(dir.empty() ? 0 : dir.size() + 1);
+    const std::string_view folder = dir.substr(dir.rfind('/') == std::string::npos ? 0 : dir.rfind('/') + 1);
+    auto rank = [&](std::string_view p, std::string_view b) {
+      const bool test = endsWith(p, "_test.go");
+      const bool named = b.substr(0, b.size() - 3) == folder;
+      return std::tuple{test, !named, std::string(p)};
+    };
+    auto [it, added] = chosen.try_emplace(dir, path);
+    if (!added) {
+      const std::string& current = it->second;
+      const std::string_view currentBase = std::string_view(current).substr(dir.empty() ? 0 : dir.size() + 1);
+      if (rank(path, base) < rank(current, currentBase)) it->second = path;
+    }
+  }
+  for (const auto& [dir, path] : chosen) goPackages_.emplace(dir, files_.at(path));
+}
+
+// "github.com/acme/app/internal/store" -> the folder internal/store of the go.mod "github.com/acme/app".
+std::optional<ModuleTarget> ModuleResolver::resolveGo(std::string_view specifier) const {
+  for (const auto& mod : config_.goModules) {
+    if (!startsWith(specifier, mod.path)) continue;
+    std::string_view rest = specifier.substr(mod.path.size());
+    if (!rest.empty() && rest.front() != '/') continue;  // github.com/acme/application is not github.com/acme/app
+    if (!rest.empty()) rest.remove_prefix(1);
+    std::string dir = mod.dir;
+    if (!rest.empty()) dir = dir.empty() ? std::string(rest) : dir + "/" + std::string(rest);
+    if (auto it = goPackages_.find(dir); it != goPackages_.end()) return ModuleTarget{it->second, false};
+    return std::nullopt;
+  }
+  return std::nullopt;
+}
+
 std::optional<std::int64_t> ModuleResolver::findPython(const std::string& base) const {
   for (std::string_view suffix : {".py", "/__init__.py"}) {
     if (auto it = files_.find(base + std::string(suffix)); it != files_.end()) return it->second;
@@ -221,6 +266,7 @@ std::optional<ModuleTarget> ModuleResolver::submodule(std::string_view fromPath,
 std::optional<ModuleTarget> ModuleResolver::resolve(std::string_view fromPath, std::string_view specifier) const {
   if (specifier.empty()) return std::nullopt;
   if (isPythonPath(fromPath)) return resolvePython(fromPath, specifier);
+  if (endsWith(fromPath, ".go")) return resolveGo(specifier);
   if (startsWith(specifier, "./") || startsWith(specifier, "../") || specifier == "." || specifier == "..") {
     const auto path = normalizePath(std::string(dirName(fromPath)) + "/" + std::string(specifier));
     if (!path) return std::nullopt;

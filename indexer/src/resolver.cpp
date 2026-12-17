@@ -81,9 +81,11 @@ class Resolver {
     if (depth > kMaxDepth) return std::nullopt;
     if (auto scope = g_.topLevel.find(fileId); scope != g_.topLevel.end()) {
       if (name == "default") {
+        std::int64_t first = 0;  // lowest id: deterministic even with several candidates
         for (const auto& [symbolName, id] : scope->second) {
-          if (g_.nodes.at(id).exported == 2) return Resolved{id, false};
+          if (g_.nodes.at(id).exported == 2 && (first == 0 || id < first)) first = id;
         }
+        if (first != 0) return Resolved{first, false};
       } else if (auto it = scope->second.find(name);
                  it != scope->second.end() && g_.nodes.at(it->second).exported != 0) {
         return Resolved{it->second, false};

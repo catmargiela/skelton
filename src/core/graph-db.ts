@@ -7,7 +7,7 @@ import { DatabaseSync } from "node:sqlite";
 import { SkeltonError } from "./errors.ts";
 
 /** Must match kSchemaVersion in indexer/src/database.h. */
-export const SCHEMA_VERSION = 1;
+export const SCHEMA_VERSION = 2;
 
 function readSchemaVersion(db: DatabaseSync): number {
   try {

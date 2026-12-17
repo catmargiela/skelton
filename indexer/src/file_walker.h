@@ -3,6 +3,7 @@
 
 #include <cstdint>
 #include <filesystem>
+#include <stdexcept>
 #include <string>
 #include <vector>
 
@@ -21,6 +22,12 @@ struct SourceFile {
 // Language name for a file, or "" when the file is not supported.
 std::string languageForPath(std::string_view relPath);
 
+class WalkError : public std::runtime_error {
+ public:
+  using std::runtime_error::runtime_error;
+};
+
+// Throws WalkError if the folder cannot be fully read.
 std::vector<SourceFile> walkProject(const std::filesystem::path& root, const IgnoreRules& rules);
 
 }  // namespace skelton

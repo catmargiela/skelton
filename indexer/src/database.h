@@ -12,7 +12,7 @@ struct sqlite3_stmt;
 namespace skelton {
 
 // Bumped whenever the schema changes: an older database is then rebuilt from scratch.
-constexpr int kSchemaVersion = 1;
+constexpr int kSchemaVersion = 2;
 
 class DatabaseError : public std::runtime_error {
  public:
@@ -56,9 +56,11 @@ class Database {
   std::int64_t lastInsertId() const;
 
   // Creates the tables, or rebuilds them when the schema version changed.
+  // Throws if the file is a SQLite database that skelton did not create.
   void ensureSchema();
 
  private:
+  int schemaVersion();
   sqlite3* db_ = nullptr;
 };
 

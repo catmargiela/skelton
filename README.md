@@ -104,7 +104,7 @@ les fichiers `.d.ts` et `.min.js`, et tout ce que liste le `.gitignore` du proje
 | Projet | Fichiers | Première analyse | Rien n'a changé | Un fichier modifié |
 |---|---|---|---|---|
 | excalidraw | 835 | 0,7 s | 0,1 s | 0,13 s |
-| vscode | 15 700 | 27 s | 0,3 s | 19 s (sera amélioré à l'étape 6) |
+| vscode | 15 700 | 22 s | 0,1 s | 4 s (sera amélioré à l'étape 6) |
 
 ## Pour les développeurs
 

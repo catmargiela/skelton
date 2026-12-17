@@ -41,6 +41,7 @@ using Scope = std::unordered_map<std::string, std::int64_t>;  // name -> node id
 
 struct GraphData {
   std::unordered_map<std::int64_t, NodeRow> nodes;
+  std::vector<std::int64_t> nodeOrder;                         // node ids, ascending
   std::unordered_map<std::int64_t, std::string> filePaths;     // file id -> path
   std::unordered_map<std::int64_t, std::int64_t> fileNodes;    // file id -> its "file" node
   std::unordered_map<std::int64_t, Scope> topLevel;            // file id -> top-level symbols

@@ -47,6 +47,16 @@ void processJob(Job& job, Extractor& extractor) {
   job.outcome = Outcome::Parsed;
 }
 
+// Joins every started thread, even when starting the next one throws.
+struct ThreadPool {
+  std::vector<std::thread> threads;
+  ~ThreadPool() {
+    for (auto& t : threads) {
+      if (t.joinable()) t.join();
+    }
+  }
+};
+
 void runJobs(std::vector<Job>& jobs, unsigned requestedThreads) {
   if (jobs.empty()) return;
   unsigned threads = requestedThreads ? requestedThreads : std::max(1u, std::thread::hardware_concurrency());
@@ -54,12 +64,17 @@ void runJobs(std::vector<Job>& jobs, unsigned requestedThreads) {
   std::atomic<std::size_t> next{0};
   auto worker = [&jobs, &next] {
     Extractor extractor;  // tree-sitter parsers are not shared between threads
-    for (std::size_t i = next++; i < jobs.size(); i = next++) processJob(jobs[i], extractor);
+    for (std::size_t i = next++; i < jobs.size(); i = next++) {
+      try {
+        processJob(jobs[i], extractor);
+      } catch (...) {  // e.g. out of memory on one huge file: skip it, keep the others
+        jobs[i].outcome = Outcome::Unreadable;
+      }
+    }
   };
-  std::vector<std::thread> pool;
-  for (unsigned t = 1; t < threads; ++t) pool.emplace_back(worker);
+  ThreadPool pool;
+  for (unsigned t = 1; t < threads; ++t) pool.threads.emplace_back(worker);
   worker();  // the main thread works too
-  for (auto& thread : pool) thread.join();
 }
 
 std::int64_t unixNow() {
@@ -80,25 +95,12 @@ void writeMeta(Database& db, const std::string& root, bool excludeTests, std::in
   set.bind(1, "exclude_tests").bind(2, excludeTests ? "1" : "0").run();
 }
 
-}  // namespace
 
-IndexSummary runIndex(const Options& options) {
-  const auto started = std::chrono::steady_clock::now();
-  IndexSummary summary;
-  const fs::path root = fs::absolute(fromUtf8(options.root)).lexically_normal();
-  const fs::path dbPath = options.dbPath.empty() ? root / ".skelton" / "graph.db" : fromUtf8(options.dbPath);
-  fs::create_directories(dbPath.parent_path());
-  summary.dbPath = toUtf8(dbPath);
-
-  Database db(summary.dbPath);
-  db.ensureSchema();
-  const auto files = walkProject(root, IgnoreRules::load(root, options.excludeTests));
-  const auto stored = loadStoredFiles(db);
-  summary.filesScanned = static_cast<std::int64_t>(files.size());
-
-  // Plan: cheap size/date check first; only files that look changed are read.
+// Cheap size/date check: only files that look changed become jobs (read and maybe parsed).
+std::vector<Job> planJobs(const std::vector<SourceFile>& files,
+                          const std::unordered_map<std::string, StoredFile>& stored,
+                          std::unordered_set<std::string>& present, IndexSummary& summary) {
   std::vector<Job> jobs;
-  std::unordered_set<std::string> present;
   for (const auto& file : files) {
     if (file.size > kMaxFileBytes) {
       ++summary.filesSkipped;
@@ -113,10 +115,12 @@ IndexSummary runIndex(const Options& options) {
     }
     jobs.push_back({&file, previous, Outcome::Unreadable, {}, {}});
   }
-  runJobs(jobs, options.threads);
+  return jobs;
+}
 
-  const std::int64_t now = unixNow();
-  Transaction tx(db);
+// Writes the results of a run. Returns true when the graph changed.
+bool applyJobs(Database& db, const std::vector<Job>& jobs, const std::unordered_map<std::string, StoredFile>& stored,
+               const std::unordered_set<std::string>& present, std::int64_t now, IndexSummary& summary) {
   FileWriter writer(db);
   for (const auto& [path, file] : stored) {
     if (!present.count(path)) {
@@ -126,8 +130,7 @@ IndexSummary runIndex(const Options& options) {
   }
   for (const Job& job : jobs) {
     if (job.outcome == Outcome::Unreadable) {
-      ++summary.filesSkipped;
-      if (job.stored) writer.remove(job.stored->id);
+      ++summary.filesSkipped;  // keep what was indexed before (a lock is often temporary)
     } else if (job.outcome == Outcome::SameContent) {
       ++summary.filesUnchanged;
       writer.touch(job.stored->id, job.file->mtime);
@@ -137,12 +140,33 @@ IndexSummary runIndex(const Options& options) {
       ++summary.filesIndexed;
     }
   }
+  return summary.filesIndexed > 0 || summary.filesRemoved > 0;
+}
+
+}  // namespace
+
+IndexSummary runIndex(const Options& options) {
+  const auto started = std::chrono::steady_clock::now();
+  IndexSummary summary;
+  const fs::path root = fs::absolute(fromUtf8(options.root)).lexically_normal();
+  const fs::path dbPath = options.dbPath.empty() ? root / ".skelton" / "graph.db" : fromUtf8(options.dbPath);
+  if (dbPath.has_parent_path()) fs::create_directories(dbPath.parent_path());
+  summary.dbPath = toUtf8(dbPath);
+
+  Database db(summary.dbPath);
+  db.ensureSchema();
+  const auto files = walkProject(root, IgnoreRules::load(root, options.excludeTests));
+  summary.filesScanned = static_cast<std::int64_t>(files.size());
+
+  // Read the stored state inside the write transaction: a second indexer cannot interleave.
+  Transaction tx(db);
+  const auto stored = loadStoredFiles(db);
+  std::unordered_set<std::string> present;
+  std::vector<Job> jobs = planJobs(files, stored, present, summary);
+  runJobs(jobs, options.threads);
+  const std::int64_t now = unixNow();
   // Links only change when files do: skip the project-wide pass on a no-op run.
-  const bool graphChanged = summary.filesIndexed > 0 || summary.filesRemoved > 0 ||
-                            std::any_of(jobs.begin(), jobs.end(), [](const Job& j) {
-                              return j.outcome == Outcome::Unreadable && j.stored != nullptr;
-                            });
-  if (graphChanged) resolveEdges(db);
+  if (applyJobs(db, jobs, stored, present, now, summary)) resolveEdges(db);
   writeMeta(db, toUtf8(root), options.excludeTests, now);
   tx.commit();
 

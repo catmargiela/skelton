@@ -74,6 +74,7 @@ IgnoreRules IgnoreRules::load(const std::filesystem::path& root, bool excludeTes
 }
 
 void IgnoreRules::addLines(std::string_view text) {
+  if (startsWith(text, "\xEF\xBB\xBF")) text.remove_prefix(3);  // UTF-8 BOM (Notepad)
   std::size_t start = 0;
   while (start <= text.size()) {
     const auto end = text.find('\n', start);

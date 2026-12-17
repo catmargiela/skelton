@@ -9,9 +9,11 @@ GraphData loadGraphData(Database& db) {
     while (q.step()) g.filePaths[q.columnInt(0)] = q.columnText(1);
   }
   {
-    Statement q = db.prepare("SELECT id, file_id, COALESCE(parent_id, 0), kind, name, exported FROM nodes");
+    Statement q =
+        db.prepare("SELECT id, file_id, COALESCE(parent_id, 0), kind, name, exported FROM nodes ORDER BY id");
     while (q.step()) {
       const std::int64_t id = q.columnInt(0);
+      g.nodeOrder.push_back(id);
       NodeRow n{q.columnInt(1), q.columnInt(2), q.columnText(3), q.columnText(4), static_cast<int>(q.columnInt(5))};
       if (n.kind == "file") {
         g.fileNodes[n.fileId] = id;
@@ -21,8 +23,10 @@ GraphData loadGraphData(Database& db) {
       g.nodes.emplace(id, std::move(n));
     }
   }
-  // Second pass: scopes need to know the kind of each parent.
-  for (const auto& [id, n] : g.nodes) {
+  // Second pass: scopes need to know the kind of each parent. Walked in id (source) order so
+  // that, between two symbols with the same name, the first declared always wins.
+  for (const std::int64_t id : g.nodeOrder) {
+    const NodeRow& n = g.nodes.at(id);
     if (n.kind == "file" || n.parentId == 0) continue;
     const auto parent = g.nodes.find(n.parentId);
     if (parent == g.nodes.end()) continue;

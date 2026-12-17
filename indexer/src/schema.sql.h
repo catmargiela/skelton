@@ -65,6 +65,7 @@ CREATE TABLE refs (
   line         INTEGER NOT NULL
 );
 CREATE INDEX refs_file ON refs(file_id);
+CREATE INDEX refs_source ON refs(source_id);  -- ON DELETE CASCADE from nodes needs it
 
 CREATE TABLE bindings (
   id             INTEGER PRIMARY KEY,

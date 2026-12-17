@@ -32,8 +32,10 @@ std::vector<SourceFile> walkProject(const fs::path& root, const IgnoreRules& rul
     const fs::directory_entry& entry = *it;
     std::error_code entryEc;
     const bool isDir = entry.is_directory(entryEc);
-    const std::string rel = toUtf8(fs::relative(entry.path(), root, entryEc));
-    if (entryEc) continue;
+    // Lexical, not fs::relative(): a symlink keeps its own path instead of its target's
+    // (two entries would otherwise share one path), and no extra system call per file.
+    const std::string rel = toUtf8(entry.path().lexically_relative(root));
+    if (rel.empty() || startsWith(rel, "..")) continue;
     if (rules.isIgnored(rel, isDir)) {
       if (isDir) it.disable_recursion_pending();
       continue;
@@ -50,6 +52,8 @@ std::vector<SourceFile> walkProject(const fs::path& root, const IgnoreRules& rul
     file.mtime = static_cast<std::int64_t>(entry.last_write_time(entryEc).time_since_epoch().count());
     files.push_back(std::move(file));
   }
+  // A partial list would make the indexer delete every file it missed: fail instead.
+  if (ec) throw WalkError("cannot read the project folder: " + ec.message());
   // Stable order: same input, same database, on every OS.
   std::sort(files.begin(), files.end(),
             [](const SourceFile& a, const SourceFile& b) { return a.relPath < b.relPath; });

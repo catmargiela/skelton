@@ -2,6 +2,8 @@
 
 #include <sqlite3.h>
 
+#include <charconv>
+
 #include "schema.sql.h"
 
 namespace skelton {
@@ -96,16 +98,26 @@ void Database::exec(std::string_view sql) {
 
 std::int64_t Database::lastInsertId() const { return sqlite3_last_insert_rowid(db_); }
 
-void Database::ensureSchema() {
+// Schema version of a skelton database, 0 for an empty file, -1 for any other SQLite database.
+int Database::schemaVersion() {
+  Statement tables(db_, "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table'");
+  if (!tables.step() || tables.columnInt(0) == 0) return 0;
+  Statement hasMeta(db_, "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'meta'");
+  if (!hasMeta.step()) return -1;
+  Statement read(db_, "SELECT value FROM meta WHERE key = 'schema_version'");
+  if (!read.step()) return -1;
+  const std::string text = read.columnText(0);
   int version = 0;
-  {
-    Statement hasMeta(db_, "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'meta'");
-    if (hasMeta.step()) {
-      Statement read(db_, "SELECT value FROM meta WHERE key = 'schema_version'");
-      if (read.step()) version = std::stoi(read.columnText(0));
-    }
-  }
+  const auto [ptr, ec] = std::from_chars(text.data(), text.data() + text.size(), version);
+  return ec == std::errc() && ptr == text.data() + text.size() && version > 0 ? version : -1;
+}
+
+void Database::ensureSchema() {
+  const int version = schemaVersion();
   if (version == kSchemaVersion) return;
+  if (version < 0) {  // never drop the tables of a database that is not ours (--db mistake)
+    throw DatabaseError("this file is a database that skelton did not create; refusing to overwrite it");
+  }
 
   // Unknown or older schema: the index is a cache, so rebuilding it loses nothing.
   exec("PRAGMA foreign_keys = OFF");  // has no effect inside a transaction: set it before

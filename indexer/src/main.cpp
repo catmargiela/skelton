@@ -75,13 +75,13 @@ int run(const std::vector<std::string>& args) {
     std::printf("%s\n", SKELTON_VERSION);
     return 0;
   }
-  if (options->command == "extract") return runExtract(*options);
-  if (!std::filesystem::is_directory(skelton::fromUtf8(options->root))) {
-    std::fprintf(stderr, "skelton-indexer: not a folder: %s\n", options->root.c_str());
-    return 2;
-  }
-  if (options->command == "list") return runList(*options);
   try {
+    if (options->command == "extract") return runExtract(*options);
+    if (!std::filesystem::is_directory(skelton::fromUtf8(options->root))) {
+      std::fprintf(stderr, "skelton-indexer: not a folder: %s\n", options->root.c_str());
+      return 2;
+    }
+    if (options->command == "list") return runList(*options);
     const auto summary = skelton::runIndex(*options);
     std::printf("%s\n", skelton::summaryToJson(summary).c_str());
     return 0;

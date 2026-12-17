@@ -4,20 +4,8 @@
  */
 import type { DatabaseSync, SQLOutputValue } from "node:sqlite";
 
-export interface NodeInfo {
-  id: number;
-  kind: string;
-  name: string;
-  qualifiedName: string;
-  signature: string;
-  doc: string;
-  path: string;
-  startLine: number;
-  endLine: number;
-  exported: number; // 0 no, 1 named, 2 default
-  parentId: number | null;
-  indexedAt: number; // when its file was indexed (unix seconds)
-}
+export type { NodeInfo } from "../shared/api-types.ts";
+import type { NodeInfo } from "../shared/api-types.ts";
 
 const NODE_COLUMNS = `n.id, n.kind, n.name, n.qualified_name, n.signature, n.doc, f.path,
   n.start_line, n.end_line, n.exported, n.parent_id, f.indexed_at`;

@@ -13,6 +13,7 @@ import { projectPaths } from "../core/paths.ts";
 import { getStatus } from "../core/status.ts";
 import { formatIndexSummary, formatStatus } from "./format.ts";
 import { connectCommand, disconnectCommand, mcpCommand, type Scope } from "./mcp-commands.ts";
+import { parsePort, uiCommand } from "./ui-command.ts";
 
 const HELP = `skelton — le plan de ton projet, pour Claude Code et pour toi.
 
@@ -21,6 +22,7 @@ Utilisation : skelton <commande> [dossier] [options]
 Commandes :
   index [dossier]    Analyse le projet (dossier courant par défaut)
   status [dossier]   Montre l'état de l'index
+  ui [dossier]       Ouvre le plan du projet dans ton navigateur
   connect            Branche skelton sur Claude Code (tous tes projets)
   disconnect         Débranche skelton de Claude Code
   mcp [dossier]      Serveur MCP (lancé par Claude Code, pas par toi)
@@ -30,6 +32,8 @@ Options :
   --exclude-tests    (index) Ignore les fichiers et dossiers de tests
   --threads <n>      (index) Nombre de fils d'analyse (par défaut : un par cœur)
   --json             (index, status) Résultat en JSON
+  --port <n>         (ui) Port local (défaut 4747)
+  --no-open          (ui) N'ouvre pas le navigateur
   --scope <portée>   (connect, disconnect) user = tous les projets (défaut),
                      local = seulement le dossier courant
 `;
@@ -39,6 +43,8 @@ const OPTIONS = {
   threads: { type: "string" },
   json: { type: "boolean" },
   scope: { type: "string" },
+  port: { type: "string" },
+  "no-open": { type: "boolean" },
   help: { type: "boolean", short: "h" },
 } as const;
 
@@ -132,6 +138,7 @@ export async function main(argv: string[]): Promise<number> {
   if (command === "index") await indexCommand(target, values);
   else if (command === "status") await statusCommand(target, values);
   else if (command === "mcp") await mcpCommand(target);
+  else if (command === "ui") await uiCommand(projectRoot(target), parsePort(values.port), !values["no-open"]);
   else if (command === "connect") connect(values);
   else if (command === "disconnect") disconnect(values);
   else throw new SkeltonError(`Commande inconnue : ${command}. Tape « skelton help ».`);

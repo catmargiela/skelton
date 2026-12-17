@@ -36,8 +36,11 @@ jobs:
       - name: Tests
         run: npm test
 
-      - name: Build the web app
-        run: npm run build:web
+      - name: Build the command and the web app
+        run: npm run build
+
+      - name: Compiled command runs
+        run: node dist/cli/main.js help
 
       - name: Keep the compiled indexer
         uses: actions/upload-artifact@v7

@@ -25,18 +25,29 @@ Pour l'instant, skelton se compile depuis ses sources. Il faut :
 
 À l'étape 8, une seule commande installera tout, sans compiler.
 
-## Installer (version de développement)
+## Installer
 
 Dans un terminal, dans le dossier de skelton :
 
 ```
-npm install
-npm run build:indexer
-npm run build:web
+npm run installer
 ```
 
-La deuxième commande télécharge et compile l'analyseur (quelques minutes la première fois).
-La troisième prépare l'application web.
+Cette commande vérifie ce qu'il faut sur ton ordinateur, compile l'analyseur (quelques minutes
+la première fois), prépare l'application web et installe la commande **`skelton`** : ensuite, tu
+peux la taper depuis n'importe quel dossier. Si elle n'est pas reconnue tout de suite, ferme et
+rouvre ton terminal.
+
+Après une mise à jour de skelton, relance simplement `npm run installer`.
+
+## Désinstaller
+
+```
+npm run desinstaller
+```
+
+Débranche skelton de Claude Code et retire la commande. Rien n'est supprimé dans tes projets :
+la commande affiche les dossiers `.skelton/` et la liste des projets, si tu veux faire le ménage.
 
 ## Utiliser
 
@@ -45,7 +56,7 @@ Remplace `C:\chemin\vers\mon-projet` par le dossier de ton projet.
 **Analyser un projet** :
 
 ```
-npm run skelton -- index C:\chemin\vers\mon-projet
+skelton index C:\chemin\vers\mon-projet
 ```
 
 skelton crée un dossier caché `.skelton/` dans ton projet, qui contient le plan
@@ -55,7 +66,7 @@ jamais envoyé sur GitHub. Relancer la commande ne réanalyse que les fichiers m
 **Voir l'état du plan** :
 
 ```
-npm run skelton -- status C:\chemin\vers\mon-projet
+skelton status C:\chemin\vers\mon-projet
 ```
 
 Exemple de résultat :
@@ -74,7 +85,7 @@ Changements depuis : aucun, l'index est à jour
 ### Voir le plan dans ton navigateur
 
 ```
-npm run skelton -- ui C:\chemin\vers\ton\projet
+skelton ui C:\chemin\vers\ton\projet
 ```
 
 Ton navigateur s'ouvre sur la carte du projet : un point par fichier (plus il est gros, plus
@@ -98,7 +109,7 @@ Tout reste sur ton ordinateur : la page n'est accessible que depuis ta machine.
 ### Brancher skelton sur Claude Code
 
 ```
-npm run skelton -- connect
+skelton connect
 ```
 
 C'est tout : dans **chaque** projet où tu ouvres Claude Code, skelton met le plan à jour au
@@ -119,7 +130,7 @@ Chaque lien est marqué EXTRAIT ou DÉDUIT (voir « Ce que le plan contient » p
 
 Les réponses sont courtes (environ 2 000 tokens au plus par défaut) : Claude Code peut demander
 plus s'il en a besoin. Vérifier que c'est branché : `claude mcp list`.
-Pour débrancher : `npm run skelton -- disconnect`.
+Pour débrancher : `skelton disconnect`.
 
 ### Options
 
@@ -167,7 +178,7 @@ les fichiers `.d.ts` et `.min.js`, et tout ce que liste le `.gitignore` du proje
 - `src/cli/` : la commande `skelton` ; `src/mcp/` : le serveur MCP et ses outils ;
   `src/server/` : le serveur local de l'application web.
 - `web/` : l'application web (React, Tailwind, Sigma.js). Pour la modifier en direct :
-  `npm run skelton -- ui <projet> --no-open` dans un terminal, `npm run dev:web` dans un autre.
+  `skelton ui <projet> --no-open` dans un terminal, `npm run dev:web` dans un autre.
 - `npm test` lance les tests, `npm run typecheck` vérifie les types.
 - La compilation et les tests tournent automatiquement sur Windows, macOS et Linux à chaque
   envoi sur GitHub (`.github/workflows/ci.yml`).

@@ -331,6 +331,11 @@ class Resolver {
 
   std::optional<Resolved> resolvePlain(const RefRow& r) const {
     if (auto nested = nestedType(r, r.name)) return nested;
+    if (r.kind == "call" && usesNamespaces(g_.filePaths.at(r.fileId))) {  // Kotlin: save() inside a class
+      if (const std::int64_t cls = enclosingClass(r.sourceId)) {
+        if (auto member = memberOf(cls, r.name, false, 0)) return member;
+      }
+    }
     const Lookup local = lookupInFile(r.fileId, r.name);
     if (local.symbol || local.external) return local.symbol;
     // Java, Kotlin, C#: a type found neither in the package nor in the imports is a library one

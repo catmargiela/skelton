@@ -140,6 +140,7 @@ add_executable(skelton-indexer
   src/extractor_rust.cpp
   src/extractor_java.cpp
   src/extractor_csharp.cpp
+  src/extractor_kotlin.cpp
   src/extractor_common.cpp
   src/module_config.cpp
   src/json_reader.cpp

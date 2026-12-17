@@ -74,14 +74,21 @@ class Progress {
     std::fflush(stderr);
   }
   // During parsing: about every 1 % of the files, so a big project does not flood the pipe.
+  // Threads may get here out of order (8 after 9): a count is never reported after a larger one.
   void parsed(std::size_t done, std::size_t total) {
     const std::size_t step = std::max<std::size_t>(1, total / 100);
-    if (done % step == 0 || done == total) report("parse", done, total);
+    if (!enabled_ || (done % step != 0 && done != total)) return;
+    std::lock_guard<std::mutex> lock(mutex_);
+    if (done <= lastParsed_) return;
+    lastParsed_ = done;
+    std::fprintf(stderr, "progress parse %zu %zu\n", done, total);
+    std::fflush(stderr);
   }
 
  private:
   bool enabled_;
   std::mutex mutex_;
+  std::size_t lastParsed_ = 0;
 };
 
 void runJobs(std::vector<Job>& jobs, unsigned requestedThreads, Progress& progress) {

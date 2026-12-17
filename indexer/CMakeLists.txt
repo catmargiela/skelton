@@ -36,6 +36,10 @@ FetchContent_Declare(ts_go
   GIT_REPOSITORY https://github.com/tree-sitter/tree-sitter-go.git
   GIT_TAG v0.25.0 GIT_SHALLOW TRUE
   SOURCE_SUBDIR skelton-sources-only)
+FetchContent_Declare(ts_rust
+  GIT_REPOSITORY https://github.com/tree-sitter/tree-sitter-rust.git
+  GIT_TAG v0.24.2 GIT_SHALLOW TRUE
+  SOURCE_SUBDIR skelton-sources-only)
 FetchContent_Declare(sqlite
   URL https://www.sqlite.org/2026/sqlite-amalgamation-3550000.zip
   URL_HASH SHA3_256=d1ae05ff834bde94ce8d795034d3727ea12fae09711b96703539ba580b824214
@@ -43,7 +47,7 @@ FetchContent_Declare(sqlite
 
 # SOURCE_SUBDIR points to a folder that does not exist: FetchContent then only downloads
 # the sources, and we compile them ourselves below instead of using their own build files.
-FetchContent_MakeAvailable(tree_sitter ts_typescript ts_javascript ts_python ts_go sqlite)
+FetchContent_MakeAvailable(tree_sitter ts_typescript ts_javascript ts_python ts_go ts_rust sqlite)
 
 # --- Third-party C libraries -------------------------------------------------
 add_library(tree_sitter_core STATIC ${tree_sitter_SOURCE_DIR}/lib/src/lib.c)
@@ -60,7 +64,9 @@ add_library(grammars STATIC
   ${ts_javascript_SOURCE_DIR}/src/scanner.c
   ${ts_python_SOURCE_DIR}/src/parser.c
   ${ts_python_SOURCE_DIR}/src/scanner.c
-  ${ts_go_SOURCE_DIR}/src/parser.c)
+  ${ts_go_SOURCE_DIR}/src/parser.c
+  ${ts_rust_SOURCE_DIR}/src/parser.c
+  ${ts_rust_SOURCE_DIR}/src/scanner.c)
 # Each grammar includes "tree_sitter/parser.h" from its own src/ folder.
 set_source_files_properties(
   ${ts_typescript_SOURCE_DIR}/typescript/src/parser.c ${ts_typescript_SOURCE_DIR}/typescript/src/scanner.c
@@ -75,6 +81,9 @@ set_source_files_properties(
   ${ts_python_SOURCE_DIR}/src/parser.c ${ts_python_SOURCE_DIR}/src/scanner.c
   PROPERTIES INCLUDE_DIRECTORIES ${ts_python_SOURCE_DIR}/src)
 set_source_files_properties(${ts_go_SOURCE_DIR}/src/parser.c PROPERTIES INCLUDE_DIRECTORIES ${ts_go_SOURCE_DIR}/src)
+set_source_files_properties(
+  ${ts_rust_SOURCE_DIR}/src/parser.c ${ts_rust_SOURCE_DIR}/src/scanner.c
+  PROPERTIES INCLUDE_DIRECTORIES ${ts_rust_SOURCE_DIR}/src)
 
 add_library(sqlite3 STATIC ${sqlite_SOURCE_DIR}/sqlite3.c)
 target_include_directories(sqlite3 PUBLIC ${sqlite_SOURCE_DIR})
@@ -104,6 +113,7 @@ add_executable(skelton-indexer
   src/module_resolver.cpp
   src/extractor_python.cpp
   src/extractor_go.cpp
+  src/extractor_rust.cpp
   src/extractor_common.cpp
   src/module_config.cpp
   src/json_reader.cpp

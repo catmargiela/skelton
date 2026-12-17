@@ -11,8 +11,8 @@ import { type IndexSummary, runIndexer } from "./indexer.ts";
 const IGNORED = new Set([".skelton", ".git", "node_modules"]);
 /** What the analysis reads (same list as the indexer), plus the files that decide what it skips
  * and how imports are resolved. A tsconfig.json "extends" target with another name is missed. */
-const SOURCE = /\.(ts|tsx|mts|cts|js|jsx|mjs|cjs|py|go)$/i;
-const RULES = new Set([".gitignore", ".skeltonignore", "tsconfig.json", "jsconfig.json", "package.json", "go.mod"]);
+const SOURCE = /\.(ts|tsx|mts|cts|js|jsx|mjs|cjs|py|go|rs)$/i;
+const RULES = new Set([".gitignore", ".skeltonignore", "tsconfig.json", "jsconfig.json", "package.json", "go.mod", "Cargo.toml"]);
 const QUIET_MS = 300;
 /** Changes that never stop (a log, a build in watch mode) still get analysed this often. */
 const MAX_WAIT_MS = 2000;

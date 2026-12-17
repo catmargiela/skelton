@@ -34,9 +34,9 @@ std::string unquote(std::string_view text) {
 
 // The docstring: a string written as the first statement of a body.
 std::string docstring(TSNode body, std::string_view source) {
-  if (nodeType(body) != "block" || ts_node_named_child_count(body) == 0) return {};
+  if (nodeType(body) != "block" || namedCount(body) == 0) return {};
   const TSNode first = ts_node_named_child(body, 0);
-  if (nodeType(first) != "expression_statement" || ts_node_named_child_count(first) != 1) return {};
+  if (nodeType(first) != "expression_statement" || namedCount(first) != 1) return {};
   const TSNode str = ts_node_named_child(first, 0);
   if (nodeType(str) != "string") return {};
   return truncateUtf8(collapseWhitespace(unquote(nodeText(str, source))), kMaxDocBytes);
@@ -97,7 +97,7 @@ class PythonWalker {
       int childParent = f.parent;
       bool childInClass = false;
       if (!visit(f, childParent, childInClass)) continue;
-      for (uint32_t i = ts_node_named_child_count(f.node); i-- > 0;) {
+      for (uint32_t i = namedCount(f.node); i-- > 0;) {
         stack.push_back({ts_node_named_child(f.node, i), childParent, childInClass});
       }
     }
@@ -166,7 +166,7 @@ class PythonWalker {
 
   // NAME = value  /  NAME: type = value  /  handler = lambda …: module-level symbols.
   void visitModuleAssignment(TSNode statement, int& childParent) {
-    if (ts_node_named_child_count(statement) != 1) return;
+    if (namedCount(statement) != 1) return;
     const TSNode assign = ts_node_named_child(statement, 0);
     if (nodeType(assign) != "assignment") return;
     const TSNode left = field(assign, "left");
@@ -181,7 +181,7 @@ class PythonWalker {
 
   void addSuperclasses(TSNode args, int classIndex) {
     if (ts_node_is_null(args)) return;  // class A: no parentheses
-    for (uint32_t i = 0; i < ts_node_named_child_count(args); ++i) {
+    for (uint32_t i = 0; i < namedCount(args); ++i) {
       const TSNode arg = ts_node_named_child(args, i);
       const std::string_view type = nodeType(arg);
       Reference r;
@@ -228,7 +228,7 @@ class PythonWalker {
 
   // import a.b.c  /  import a.b as m
   void handleImport(TSNode n) {
-    for (uint32_t i = 0; i < ts_node_named_child_count(n); ++i) {
+    for (uint32_t i = 0; i < namedCount(n); ++i) {
       const TSNode item = ts_node_named_child(n, i);
       const int line = startLine(item);
       if (nodeType(item) == "aliased_import") {
@@ -253,7 +253,7 @@ class PythonWalker {
     const int line = startLine(n);
     out_.imports.push_back({module, line});
     const std::string prefix = endsWith(module, ".") ? module : module + ".";
-    for (uint32_t i = 0; i < ts_node_named_child_count(n); ++i) {
+    for (uint32_t i = 0; i < namedCount(n); ++i) {
       const TSNode item = ts_node_named_child(n, i);
       if (ts_node_eq(item, moduleNode)) continue;
       const std::string_view type = nodeType(item);

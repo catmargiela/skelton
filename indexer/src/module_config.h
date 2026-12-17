@@ -37,10 +37,17 @@ struct GoModule {
   std::string dir, path;
 };
 
+// A Cargo.toml with a [package]: `crate::` in its files, and `name::` from the other crates,
+// start at dir/src. The name uses '_' where Cargo.toml may have '-'.
+struct RustCrate {
+  std::string dir, name;
+};
+
 struct ModuleConfig {
   std::vector<ConfigScope> scopes;                      // deepest folders first
   std::unordered_map<std::string, LocalPackage> packages;
   std::vector<GoModule> goModules;                      // longest module path first
+  std::vector<RustCrate> rustCrates;                    // deepest folders first
   std::string fingerprint;  // changes when any of these files change: links must be redone
 };
 

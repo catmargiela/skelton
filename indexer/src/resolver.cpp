@@ -26,7 +26,23 @@ const std::unordered_set<std::string> kCommonMethodNames = {
     "write", "read", "start", "stop", "run", "update", "create", "remove", "init", "render", "default",
     // Python built-in types (list, dict, str, file…)
     "append", "extend", "insert", "items", "format", "strip", "lstrip", "rstrip", "lower", "upper",
-    "startswith", "endswith", "encode", "decode", "copy", "count", "index", "setdefault", "exists"};
+    "startswith", "endswith", "encode", "decode", "copy", "count", "index", "setdefault", "exists",
+    // Rust standard traits and types (Option, Result, Vec, String, iterators…)
+    "new", "unwrap", "expect", "clone", "iter", "iter_mut", "into_iter", "collect", "into", "from", "as_ref",
+    "as_mut", "as_str", "as_bytes", "to_string", "to_owned", "len", "is_empty", "is_some", "is_none", "ok",
+    "err", "unwrap_or", "unwrap_or_else", "unwrap_or_default", "map_err", "and_then", "ok_or", "borrow",
+    "borrow_mut", "lock", "fmt", "args", "arg", "take", "push_str", "contains", "with_capacity", "extend_from_slice"};
+
+// Only JavaScript and TypeScript hide what a file does not export. Elsewhere an import names
+// what the compiler already allowed (Rust's private items reach child modules, Python's _names
+// can be imported): any top-level name is a valid target.
+bool exportsAreExplicit(const std::string& path) {
+  for (const char* ext : {".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".mts", ".cts"}) {
+    const std::size_t n = std::char_traits<char>::length(ext);
+    if (path.size() > n && path.compare(path.size() - n, n, ext) == 0) return true;
+  }
+  return false;
+}
 
 // Python: every name a module imports can be imported from it (`from pkg import X` re-exports).
 bool importsAreExports(const std::string& path) { return path.size() > 3 && path.compare(path.size() - 3, 3, ".py") == 0; }
@@ -98,17 +114,13 @@ class Resolver {
       const auto dot = method.qualifiedName.rfind('.');
       if (dot == std::string::npos) continue;
       const std::string owner = method.qualifiedName.substr(0, dot);
-      for (const std::int64_t fileId : scopeFiles(method.fileId)) {
-        const auto scope = g_.topLevel.find(fileId);
-        if (scope == g_.topLevel.end()) continue;
-        const auto it = scope->second.find(owner);
-        if (it == scope->second.end()) continue;
-        const std::string& kind = g_.nodes.at(it->second).kind;
-        if (kind != "class" && kind != "interface") continue;
-        g_.members[it->second].try_emplace(method.name, id);
-        ownerClass_.emplace(id, it->second);
-        break;
-      }
+      // Its package first (Go), then what its file imports (Rust: impl of a type used from elsewhere).
+      const Lookup found = lookupInFile(method.fileId, owner);
+      if (!found.symbol || found.symbol->inferred) continue;
+      const std::string& kind = g_.nodes.at(found.symbol->id).kind;
+      if (kind != "class" && kind != "interface" && kind != "enum") continue;
+      g_.members[found.symbol->id].try_emplace(method.name, id);
+      ownerClass_.emplace(id, found.symbol->id);
     }
   }
 
@@ -163,9 +175,9 @@ class Resolver {
           if (g_.nodes.at(id).exported == 2 && (first == 0 || id < first)) first = id;
         }
         if (first != 0) return Resolved{first, false};
-      } else if (auto it = scope->second.find(name);
-                 it != scope->second.end() && g_.nodes.at(it->second).exported != 0) {
-        return Resolved{it->second, false};
+      } else if (auto it = scope->second.find(name); it != scope->second.end()) {
+        const bool visible = g_.nodes.at(it->second).exported != 0 || !exportsAreExplicit(g_.filePaths.at(fileId));
+        if (visible) return Resolved{it->second, false};
       }
     }
     return std::nullopt;
@@ -248,7 +260,7 @@ class Resolver {
   std::int64_t enclosingClass(std::int64_t nodeId) const {
     for (int depth = 0; nodeId != 0 && depth < 32; ++depth) {
       const NodeRow& n = g_.nodes.at(nodeId);
-      if (n.kind == "class") return nodeId;
+      if (n.kind == "class" || (n.kind == "interface" && depth > 0)) return nodeId;
       if (auto owner = ownerClass_.find(nodeId); owner != ownerClass_.end()) return owner->second;
       nodeId = n.parentId;
     }

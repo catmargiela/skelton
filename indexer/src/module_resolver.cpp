@@ -212,6 +212,86 @@ std::optional<ModuleTarget> ModuleResolver::resolveGo(std::string_view specifier
   return std::nullopt;
 }
 
+// The folder `crate::` starts from: src/ of the nearest Cargo.toml above the file.
+// Usually src/; else the nearest folder above the file holding a lib.rs or main.rs (a crate whose
+// Cargo.toml names another path, like ripgrep's crates/core/main.rs).
+std::string ModuleResolver::rustSourceRoot(std::string_view fromPath) const {
+  std::string crateDir;
+  for (const auto& crate : config_.rustCrates) {  // deepest first
+    if (crate.dir.empty() || startsWith(fromPath, crate.dir + "/")) {
+      crateDir = crate.dir;
+      break;
+    }
+  }
+  const std::string src = crateDir.empty() ? "src" : crateDir + "/src";
+  if (startsWith(fromPath, src + "/")) return src;
+  for (std::string_view dir = dirName(fromPath);; dir = dirName(dir)) {
+    const std::string prefix = dir.empty() ? "" : std::string(dir) + "/";
+    if (files_.count(prefix + "lib.rs") || files_.count(prefix + "main.rs")) return std::string(dir);
+    if (dir.empty() || dir == crateDir) break;
+  }
+  return src;
+}
+
+// The file of the module whose folder is `dir`: dir.rs or dir/mod.rs (lib.rs / main.rs for the root).
+std::optional<std::int64_t> ModuleResolver::rustModuleFile(const std::string& dir, const std::string& srcRoot) const {
+  const std::string prefix = dir.empty() ? "" : dir + "/";
+  const std::vector<std::string> candidates = dir == srcRoot
+                                                  ? std::vector<std::string>{prefix + "lib.rs", prefix + "main.rs"}
+                                                  : std::vector<std::string>{dir + ".rs", prefix + "mod.rs"};
+  for (const auto& path : candidates) {
+    if (auto it = files_.find(path); it != files_.end()) return it->second;
+  }
+  return std::nullopt;
+}
+
+// "crate::a::b", "self::x", "super::super::y", "other_crate::z", or "x" (a module declared next
+// to this one) -> the file of that module.
+std::optional<ModuleTarget> ModuleResolver::resolveRust(std::string_view fromPath, std::string_view specifier) const {
+  std::vector<std::string> segments;
+  for (std::size_t start = 0; start <= specifier.size();) {
+    const auto end = specifier.find("::", start);
+    segments.emplace_back(specifier.substr(start, end == std::string_view::npos ? std::string_view::npos : end - start));
+    if (end == std::string_view::npos) break;
+    start = end + 2;
+  }
+  const std::string srcRoot = rustSourceRoot(fromPath);
+  // This file's module folder: a/b.rs -> a/b ; a/mod.rs, lib.rs, main.rs -> a.
+  const std::string fileDir(dirName(fromPath));
+  const std::string_view base = std::string_view(fromPath).substr(fileDir.empty() ? 0 : fileDir.size() + 1);
+  const std::string stem(base.substr(0, base.size() - 3));
+  const bool ownsFolder = stem == "mod" || stem == "lib" || stem == "main";
+  std::string dir = ownsFolder ? fileDir : (fileDir.empty() ? stem : fileDir + "/" + stem);
+  std::size_t i = 0;
+  if (segments[0] == "crate") {
+    dir = srcRoot;
+    i = 1;
+  } else if (segments[0] == "self") {
+    i = 1;
+  } else if (segments[0] == "super") {
+    while (i < segments.size() && segments[i] == "super") {
+      dir = std::string(dirName(dir));
+      ++i;
+    }
+  } else {
+    bool found = false;
+    for (const auto& crate : config_.rustCrates) {  // another crate of the workspace
+      if (crate.name.empty() || crate.name != segments[0]) continue;
+      dir = crate.dir.empty() ? "src" : crate.dir + "/src";
+      i = 1;
+      found = true;
+      break;
+    }
+    if (!found && !rustModuleFile(dir + "/" + segments[0], srcRoot)) return std::nullopt;  // std, serde…
+  }
+  for (; i < segments.size(); ++i) {
+    dir += "/" + segments[i];
+    if (!rustModuleFile(dir, srcRoot)) return std::nullopt;
+  }
+  if (auto id = rustModuleFile(dir, srcRoot)) return ModuleTarget{*id, false};
+  return std::nullopt;
+}
+
 std::optional<std::int64_t> ModuleResolver::findPython(const std::string& base) const {
   for (std::string_view suffix : {".py", "/__init__.py"}) {
     if (auto it = files_.find(base + std::string(suffix)); it != files_.end()) return it->second;
@@ -257,6 +337,7 @@ std::optional<ModuleTarget> ModuleResolver::resolvePython(std::string_view fromP
 
 std::optional<ModuleTarget> ModuleResolver::submodule(std::string_view fromPath, std::string_view specifier,
                                                       std::string_view name) const {
+  if (endsWith(fromPath, ".rs")) return resolveRust(fromPath, std::string(specifier) + "::" + std::string(name));
   if (!isPythonPath(fromPath)) return std::nullopt;
   std::string joined(specifier);
   if (!endsWith(joined, ".")) joined += ".";
@@ -267,6 +348,7 @@ std::optional<ModuleTarget> ModuleResolver::resolve(std::string_view fromPath, s
   if (specifier.empty()) return std::nullopt;
   if (isPythonPath(fromPath)) return resolvePython(fromPath, specifier);
   if (endsWith(fromPath, ".go")) return resolveGo(specifier);
+  if (endsWith(fromPath, ".rs")) return resolveRust(fromPath, specifier);
   if (startsWith(specifier, "./") || startsWith(specifier, "../") || specifier == "." || specifier == "..") {
     const auto path = normalizePath(std::string(dirName(fromPath)) + "/" + std::string(specifier));
     if (!path) return std::nullopt;

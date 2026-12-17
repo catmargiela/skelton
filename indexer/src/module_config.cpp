@@ -15,7 +15,7 @@ namespace {
 constexpr int kMaxExtends = 8;
 // Part of the fingerprint: raise it when the way imports are resolved changes, so existing
 // indexes redo their links once with the new rules.
-constexpr int kResolutionVersion = 4;
+constexpr int kResolutionVersion = 5;
 
 std::string parentDir(std::string_view path) {
   const auto slash = path.rfind('/');
@@ -163,6 +163,30 @@ void loadGoModule(Reader& reader, const std::string& relPath, ModuleConfig& conf
   }
 }
 
+// name = "my-crate" under [package] in Cargo.toml.
+void loadRustCrate(Reader& reader, const std::string& relPath, ModuleConfig& config) {
+  const auto text = readFile(reader.root / fromUtf8(relPath));
+  if (!text) return;
+  reader.fingerprintInput += relPath + "\n" + *text + "\n";
+  bool inPackage = false;
+  std::size_t start = 0;
+  while (start < text->size()) {
+    const auto end = text->find('\n', start);
+    const std::string line =
+        collapseWhitespace(std::string_view(*text).substr(start, end == std::string::npos ? std::string::npos : end - start));
+    start = end == std::string::npos ? text->size() : end + 1;
+    if (startsWith(line, "[")) inPackage = line == "[package]";
+    if (!inPackage || !startsWith(line, "name")) continue;
+    const auto open = line.find('"'), close = line.rfind('"');
+    if (open == std::string::npos || close <= open) continue;
+    std::string name = line.substr(open + 1, close - open - 1);
+    std::replace(name.begin(), name.end(), '-', '_');
+    config.rustCrates.push_back({parentDir(relPath), name});
+    return;
+  }
+  config.rustCrates.push_back({parentDir(relPath), ""});  // a workspace root: still a crate folder
+}
+
 void loadPackage(Reader& reader, const std::string& relPath, ModuleConfig& config) {
   const auto json = reader.read(relPath);
   if (!json || !json->isObject()) return;
@@ -179,7 +203,8 @@ void loadPackage(Reader& reader, const std::string& relPath, ModuleConfig& confi
 }  // namespace
 
 bool isModuleConfigFile(std::string_view name) {
-  return name == "package.json" || name == "jsconfig.json" || name == "tsconfig.json" || name == "go.mod";
+  return name == "package.json" || name == "jsconfig.json" || name == "tsconfig.json" || name == "go.mod" ||
+         name == "Cargo.toml";
 }
 
 ModuleConfig loadModuleConfig(const fs::path& root, const std::vector<std::string>& configFiles) {
@@ -195,6 +220,8 @@ ModuleConfig loadModuleConfig(const fs::path& root, const std::vector<std::strin
     const std::string name = fileName(path);
     if (name == "go.mod") {
       loadGoModule(reader, path, config);
+    } else if (name == "Cargo.toml") {
+      loadRustCrate(reader, path, config);
     } else if (name == "package.json") {
       loadPackage(reader, path, config);
     } else if (name == "tsconfig.json" || !hasTsconfig.count(parentDir(path))) {
@@ -206,6 +233,8 @@ ModuleConfig loadModuleConfig(const fs::path& root, const std::vector<std::strin
   }
   std::stable_sort(config.scopes.begin(), config.scopes.end(),
                    [](const ConfigScope& a, const ConfigScope& b) { return a.dir.size() > b.dir.size(); });
+  std::stable_sort(config.rustCrates.begin(), config.rustCrates.end(),
+                   [](const RustCrate& a, const RustCrate& b) { return a.dir.size() > b.dir.size(); });
   std::stable_sort(config.goModules.begin(), config.goModules.end(),
                    [](const GoModule& a, const GoModule& b) { return a.path.size() > b.path.size(); });
   config.fingerprint = hashContent("v" + std::to_string(kResolutionVersion) + "\n" + reader.fingerprintInput);

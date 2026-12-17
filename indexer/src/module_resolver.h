@@ -47,6 +47,9 @@ class ModuleResolver {
   std::optional<std::int64_t> findPython(const std::string& base) const;
   std::optional<ModuleTarget> resolvePython(std::string_view fromPath, std::string_view specifier) const;
   std::optional<ModuleTarget> resolveGo(std::string_view specifier) const;
+  std::optional<ModuleTarget> resolveRust(std::string_view fromPath, std::string_view specifier) const;
+  std::optional<std::int64_t> rustModuleFile(const std::string& dir, const std::string& srcRoot) const;
+  std::string rustSourceRoot(std::string_view fromPath) const;
   std::unordered_map<std::string, std::int64_t> goPackages_;  // folder -> the file that stands for it
   std::unordered_map<std::string, std::int64_t> files_;
   const ModuleConfig& config_;

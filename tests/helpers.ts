@@ -11,7 +11,7 @@ const FIXTURES = path.join(import.meta.dirname, "fixtures");
 const created: string[] = [];
 
 after(() => {
-  for (const dir of created) rmSync(dir, { recursive: true, force: true });
+  for (const dir of created) rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }); // Windows: EBUSY
 });
 
 /** Fresh copy of tests/fixtures/<name> in a temporary folder, deleted after the test file. */

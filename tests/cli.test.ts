@@ -39,7 +39,8 @@ describe("skelton CLI", () => {
   it("explains errors in French without a stack trace", () => {
     const result = spawnSync(process.execPath, [CLI, "status", "/nope/does-not-exist"], { encoding: "utf8" });
     assert.equal(result.status, 1);
-    assert.match(result.stderr, /^Erreur : Dossier introuvable/);
+    assert.doesNotMatch(result.stderr, /\n\s+at /, "no stack trace");
+    assert.match(result.stderr, /^Erreur : Dossier introuvable/m); // a Node warning may come first
     const unknown = spawnSync(process.execPath, [CLI, "fly"], { encoding: "utf8" });
     assert.match(unknown.stderr, /Commande inconnue : fly/);
   });

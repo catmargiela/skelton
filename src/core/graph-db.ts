@@ -9,17 +9,34 @@ import { SkeltonError } from "./errors.ts";
 /** Must match kSchemaVersion in indexer/src/database.h. */
 export const SCHEMA_VERSION = 1;
 
-export function openGraph(dbPath: string): DatabaseSync {
-  const db = new DatabaseSync(dbPath, { readOnly: true });
-  const row = db.prepare("SELECT value FROM meta WHERE key = 'schema_version'").get();
-  const version = Number(row?.["value"]);
-  if (version !== SCHEMA_VERSION) {
-    db.close();
-    throw new SkeltonError(
-      `Index au format ${version || "inconnu"}, attendu ${SCHEMA_VERSION} : relance « skelton index ».`,
-    );
+function readSchemaVersion(db: DatabaseSync): number {
+  try {
+    return Number(db.prepare("SELECT value FROM meta WHERE key = 'schema_version'").get()?.["value"]);
+  } catch (error) {
+    throw new SkeltonError(`Index illisible (${(error as Error).message}) : relance « skelton index ».`);
   }
-  return db;
+}
+
+export function openGraph(dbPath: string): DatabaseSync {
+  let db: DatabaseSync;
+  try {
+    db = new DatabaseSync(dbPath, { readOnly: true });
+  } catch (error) {
+    throw new SkeltonError(`Impossible d'ouvrir l'index ${dbPath} : ${(error as Error).message}`);
+  }
+  // Never leave the file open on failure: Windows would keep it locked.
+  try {
+    const version = readSchemaVersion(db);
+    if (version !== SCHEMA_VERSION) {
+      throw new SkeltonError(
+        `Index au format ${version || "inconnu"}, attendu ${SCHEMA_VERSION} : relance « skelton index ».`,
+      );
+    }
+    return db;
+  } catch (error) {
+    db.close();
+    throw error;
+  }
 }
 
 /** All meta key/value pairs (project_root, indexed_at, indexer_version, exclude_tests…). */

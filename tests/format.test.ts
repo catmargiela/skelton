@@ -32,6 +32,6 @@ describe("French formatting", () => {
 describe("parseSummary", () => {
   it("rejects output that is not the expected JSON", () => {
     assert.throws(() => parseSummary("oops"), SkeltonError);
-    assert.throws(() => parseSummary('{"filesScanned": 1}'), /champ « filesIndexed » manquant/);
+    assert.throws(() => parseSummary('{"filesScanned": 1}'), /champ « \w+ » manquant/);
   });
 });

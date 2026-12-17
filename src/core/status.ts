@@ -1,7 +1,7 @@
 /**
  * State of a project's index: what is in it, and what changed on disk since.
  */
-import { existsSync, statSync } from "node:fs";
+import { existsSync, type Stats, statSync } from "node:fs";
 import path from "node:path";
 
 import { countBy, openGraph, readMeta } from "./graph-db.ts";
@@ -22,7 +22,7 @@ export interface IndexedStatus {
   root: string;
   dbPath: string;
   dbSizeBytes: number;
-  indexedAt: Date;
+  indexedAt: Date | null; // null if the index does not record it
   indexerVersion: string;
   files: number;
   filesWithErrors: number;
@@ -40,21 +40,32 @@ interface FileRow {
   indexedAt: number;
 }
 
+/** File info, or null if it vanished (deleted meanwhile, broken link). */
+function statOrNull(absolute: string): Stats | null {
+  try {
+    return statSync(absolute);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
+    throw error;
+  }
+}
+
 async function findChanges(root: string, files: FileRow[], excludeTests: boolean): Promise<PendingChanges> {
   const changes: PendingChanges = { added: [], modified: [], deleted: [] };
   const known = new Set<string>();
   for (const file of files) {
     known.add(file.path);
-    const absolute = path.join(root, file.path);
-    if (!existsSync(absolute)) {
+    const stats = statOrNull(path.join(root, file.path));
+    if (stats === null) {
       changes.deleted.push(file.path);
-    } else if (statSync(absolute).mtimeMs > (file.indexedAt + 1) * 1000) {
+    } else if (stats.mtimeMs > (file.indexedAt + 1) * 1000) {
       changes.modified.push(file.path);
     }
   }
   for (const relPath of await listProjectFiles(root, excludeTests)) {
     if (known.has(relPath)) continue;
-    if (statSync(path.join(root, relPath)).size <= MAX_FILE_BYTES) changes.added.push(relPath);
+    const stats = statOrNull(path.join(root, relPath));
+    if (stats !== null && stats.size <= MAX_FILE_BYTES) changes.added.push(relPath);
   }
   return changes;
 }
@@ -76,7 +87,7 @@ export async function getStatus(rootArg: string): Promise<ProjectStatus> {
       root,
       dbPath,
       dbSizeBytes: statSync(dbPath).size,
-      indexedAt: new Date(Number(meta.get("indexed_at") ?? 0) * 1000),
+      indexedAt: meta.has("indexed_at") ? new Date(Number(meta.get("indexed_at")) * 1000) : null,
       indexerVersion: meta.get("indexer_version") ?? "?",
       files: files.length,
       filesWithErrors: Number(errorRow?.["count"] ?? 0),

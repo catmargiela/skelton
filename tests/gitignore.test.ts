@@ -31,4 +31,21 @@ describe("ensureGitignored", () => {
   it("leaves a folder without Git untouched", () => {
     assert.equal(ensureGitignored(emptyDir()), "no-git");
   });
+
+  it("keeps CRLF line endings and sees past a BOM", () => {
+    const root = emptyDir();
+    writeFileSync(path.join(root, ".gitignore"), "dist\r\nbuild");
+    ensureGitignored(root);
+    assert.equal(readFileSync(path.join(root, ".gitignore"), "utf8"), "dist\r\nbuild\r\n.skelton/\r\n");
+    const withBom = emptyDir();
+    writeFileSync(path.join(withBom, ".gitignore"), "\uFEFF.skelton/\n");
+    assert.equal(ensureGitignored(withBom), "present");
+  });
+
+  it("makes .skelton/ ignore itself (monorepo sub-folders)", () => {
+    const root = emptyDir();
+    mkdirSync(path.join(root, ".skelton"));
+    ensureGitignored(root);
+    assert.equal(readFileSync(path.join(root, ".skelton", ".gitignore"), "utf8"), "*\n");
+  });
 });

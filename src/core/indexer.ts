@@ -45,15 +45,29 @@ export function parseSummary(text: string): IndexSummary {
     throw new SkeltonError("Réponse inattendue de l'indexeur.");
   }
   const record = data as Record<string, unknown>;
-  for (const field of NUMBER_FIELDS) {
-    if (typeof record[field] !== "number") {
+  const count = (field: (typeof NUMBER_FIELDS)[number]): number => {
+    const value = record[field];
+    if (typeof value !== "number" || !Number.isInteger(value) || value < 0) {
       throw new SkeltonError(`Réponse de l'indexeur incomplète : champ « ${field} » manquant.`);
     }
-  }
-  if (typeof record["dbPath"] !== "string") {
+    return value;
+  };
+  const dbPath = record["dbPath"];
+  if (typeof dbPath !== "string" || dbPath.length === 0) {
     throw new SkeltonError("Réponse de l'indexeur incomplète : champ « dbPath » manquant.");
   }
-  return record as unknown as IndexSummary;
+  return {
+    filesScanned: count("filesScanned"),
+    filesIndexed: count("filesIndexed"),
+    filesUnchanged: count("filesUnchanged"),
+    filesRemoved: count("filesRemoved"),
+    filesSkipped: count("filesSkipped"),
+    filesWithErrors: count("filesWithErrors"),
+    nodes: count("nodes"),
+    edges: count("edges"),
+    durationMs: count("durationMs"),
+    dbPath,
+  };
 }
 
 async function runBinary(args: string[]): Promise<string> {

@@ -7,7 +7,7 @@ import { existsSync, statSync } from "node:fs";
 import { parseArgs } from "node:util";
 
 import { SkeltonError } from "../core/errors.ts";
-import { ensureGitignored } from "../core/gitignore.ts";
+import { ensureGitignored, type GitignoreResult } from "../core/gitignore.ts";
 import { runIndexer } from "../core/indexer.ts";
 import { projectPaths } from "../core/paths.ts";
 import { getStatus } from "../core/status.ts";
@@ -60,13 +60,22 @@ async function indexCommand(rootArg: string | undefined, values: Values): Promis
     excludeTests: values["exclude-tests"] ?? false,
     threads: parseThreads(values.threads),
   });
-  const gitignore = ensureGitignored(root);
+  // The index is built at this point: a .gitignore problem must not hide that.
+  let gitignore: GitignoreResult | "failed";
+  let gitignoreError = "";
+  try {
+    gitignore = ensureGitignored(root);
+  } catch (error) {
+    gitignore = "failed";
+    gitignoreError = (error as Error).message;
+  }
   if (values.json) {
     console.log(JSON.stringify({ ...summary, gitignore }));
     return;
   }
   console.log(formatIndexSummary(summary));
   if (gitignore === "added") console.log("« .skelton/ » ajouté au .gitignore du projet.");
+  if (gitignore === "failed") console.warn(`Attention : .gitignore non mis à jour (${gitignoreError}).`);
 }
 
 async function statusCommand(rootArg: string | undefined, values: Values): Promise<void> {

@@ -95,7 +95,9 @@ export function formatStatus(status: IndexedStatus, now: Date = new Date()): str
   const relations = Object.fromEntries(Object.entries(status.edgesByKind).filter(([kind]) => kind !== "contains"));
   return [
     `Projet : ${status.root}`,
-    `Dernière indexation : ${formatAge(status.indexedAt, now)} (${status.indexedAt.toLocaleString("fr-FR")})`,
+    `Dernière indexation : ${
+      status.indexedAt ? `${formatAge(status.indexedAt, now)} (${status.indexedAt.toLocaleString("fr-FR")})` : "inconnue"
+    }`,
     `Fichiers : ${number.format(status.files)} (${breakdown(status.languages)})${errors}`,
     `Éléments : ${number.format(total(status.nodesByKind))} — ${breakdown(status.nodesByKind, NODE_LABELS)}`,
     `Liens : ${number.format(total(relations))} — ${breakdown(relations, EDGE_LABELS)}`,

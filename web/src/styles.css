@@ -1,0 +1,54 @@
+@import "tailwindcss";
+@import "@fontsource-variable/atkinson-hyperlegible-next";
+@import "@fontsource-variable/atkinson-hyperlegible-mono";
+
+/* Dark mode follows a class on <html>, set from the saved choice or the system setting. */
+@custom-variant dark (&:where(.dark, .dark *));
+
+/*
+ * Two looks for one subject, the skeleton of a project:
+ * light = an anatomy plate (cool paper, ink); dark = a radiograph (film, bone, lightbox glow).
+ */
+@theme {
+  --font-sans: "Atkinson Hyperlegible Next Variable", system-ui, sans-serif;
+  --font-mono: "Atkinson Hyperlegible Mono Variable", ui-monospace, monospace;
+
+  --color-paper: #edf0ef;
+  --color-sheet: #f7f9f8;
+  --color-ink: #1b2a2f;
+  --color-muted: #586a6f;
+  --color-rule: #c9d2d0;
+  --color-glow: #0a6f91;
+
+  --color-film: #0c1a21;
+  --color-plate: #12242c;
+  --color-bone: #dde6e3;
+  --color-ash: #8fa3a8;
+  --color-seam: #23383f;
+  --color-lightbox: #5cc8e8;
+}
+
+html, body, #root { height: 100%; }
+body {
+  @apply bg-paper text-ink font-sans antialiased dark:bg-film dark:text-bone;
+  font-size: 15px;
+  line-height: 1.45;
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-glow);
+  outline-offset: 2px;
+}
+.dark :focus-visible { outline-color: var(--color-lightbox); }
+
+/* The map area: a faint lightbox glow behind the graph in dark mode. */
+.radiograph {
+  background: radial-gradient(ellipse at 50% 45%, #f7f9f8 0%, #edf0ef 70%);
+}
+.dark .radiograph {
+  background: radial-gradient(ellipse at 50% 45%, #163039 0%, #0c1a21 72%);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition: none !important; animation: none !important; }
+}

@@ -16,7 +16,7 @@
     "build": "tsc -p tsconfig.build.json && npm run build:web",
     "build:web": "vite build",
     "dev:web": "vite",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p web",
     "test": "node --test \"tests/**/*.test.ts\"",
     "skelton": "node src/cli/main.ts"
   },
@@ -31,6 +31,8 @@
     "vite": "8.4.4"
   },
   "dependencies": {
+    "@fontsource-variable/atkinson-hyperlegible-mono": "5.3.1",
+    "@fontsource-variable/atkinson-hyperlegible-next": "5.3.1",
     "@modelcontextprotocol/sdk": "1.32.2",
     "graphology": "0.26.0",
     "graphology-layout": "0.6.1",

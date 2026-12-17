@@ -36,6 +36,9 @@ jobs:
       - name: Tests
         run: npm test
 
+      - name: Build the web app
+        run: npm run build:web
+
       - name: Keep the compiled indexer
         uses: actions/upload-artifact@v7
         with:

@@ -35,11 +35,14 @@ body {
   line-height: 1.45;
 }
 
-:focus-visible {
-  outline: 2px solid var(--color-glow);
-  outline-offset: 2px;
+/* In the base layer, so a utility class (focus-visible:…) can still adjust it on one element. */
+@layer base {
+  :focus-visible {
+    outline: 2px solid var(--color-glow);
+    outline-offset: 2px;
+  }
+  .dark :focus-visible { outline-color: var(--color-lightbox); }
 }
-.dark :focus-visible { outline-color: var(--color-lightbox); }
 
 /* The map area: a faint lightbox glow behind the graph in dark mode. */
 .radiograph {

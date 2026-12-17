@@ -6,6 +6,7 @@ import { fetchDetail } from "../api.ts";
 import { kindLabel, linkLabel } from "../labels.ts";
 
 interface DetailPanelProps {
+  projet: string;
   elementId: number;
   onOpen: (node: NodeInfo) => void;
   onClose: () => void;
@@ -67,7 +68,7 @@ function LinkGroups({ links, total, direction, onOpen }: LinkGroupsProps) {
   );
 }
 
-export function DetailPanel({ elementId, onOpen, onClose }: DetailPanelProps) {
+export function DetailPanel({ projet, elementId, onOpen, onClose }: DetailPanelProps) {
   const [detail, setDetail] = useState<NodeDetail | null>(null);
   const [error, setError] = useState<string | null>(null);
   const panel = useRef<HTMLElement>(null);
@@ -76,13 +77,13 @@ export function DetailPanel({ elementId, onOpen, onClose }: DetailPanelProps) {
   useEffect(() => {
     const controller = new AbortController();
     setError(null);
-    fetchDetail(elementId, controller.signal)
+    fetchDetail(projet, elementId, controller.signal)
       .then(setDetail)
       .catch((e: unknown) => {
         if (!controller.signal.aborted) setError(e instanceof Error ? e.message : String(e));
       });
     return () => controller.abort();
-  }, [elementId]);
+  }, [projet, elementId]);
 
   const node = detail?.node.id === elementId ? detail.node : null;
 
@@ -107,7 +108,7 @@ export function DetailPanel({ elementId, onOpen, onClose }: DetailPanelProps) {
       ref={panel}
       aria-label="Détail de l'élément choisi"
       aria-busy={!node && !error}
-      className="flex h-full w-96 shrink-0 flex-col overflow-y-auto border-l border-rule bg-sheet px-5 py-5 dark:border-seam dark:bg-plate"
+      className="flex h-full w-full shrink-0 flex-col md:w-96 overflow-y-auto border-l border-rule bg-sheet px-5 py-5 dark:border-seam dark:bg-plate"
     >
       <div className="flex items-start justify-between gap-3">
         <p className="text-sm text-muted dark:text-ash">{node ? kindLabel(node.kind) : "…"}</p>
@@ -118,7 +119,7 @@ export function DetailPanel({ elementId, onOpen, onClose }: DetailPanelProps) {
       {error && <p role="alert" className="mt-4 text-sm">{error}</p>}
       {node && detail && (
         <>
-          <h2 ref={title} tabIndex={-1} className="mt-1 break-words text-xl font-bold focus:outline-none">{node.kind === "file" ? node.path.split("/").pop() : node.qualifiedName}</h2>
+          <h2 ref={title} tabIndex={-1} className="mt-1 break-words text-xl font-bold focus-visible:outline-none">{node.kind === "file" ? node.path.split("/").pop() : node.qualifiedName}</h2>
           <p className="mt-1 break-all text-sm text-muted dark:text-ash">
             {node.path}, {node.kind === "file" ? `${node.endLine} lignes` : lines(node)}
           </p>

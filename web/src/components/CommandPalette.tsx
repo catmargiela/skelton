@@ -9,6 +9,7 @@ import { searchElements } from "../api.ts";
 import { kindLabel } from "../labels.ts";
 
 interface CommandPaletteProps {
+  projet: string;
   onPick: (node: NodeInfo) => void;
   onClose: () => void;
 }
@@ -26,14 +27,14 @@ interface Search {
   pending: boolean; // the shown query has no answer yet
 }
 
-function useSearch(query: string): Search {
+function useSearch(projet: string, query: string): Search {
   const [answer, setAnswer] = useState<Answer>({ query: "", results: [], error: null });
   useEffect(() => {
     const q = query.trim();
     if (!q) return;
     const controller = new AbortController();
     const timer = window.setTimeout(() => {
-      searchElements(q, controller.signal)
+      searchElements(projet, q, controller.signal)
         .then((results) => setAnswer({ query, results, error: null }))
         .catch((e: unknown) => {
           if (!controller.signal.aborted) setAnswer({ query, results: [], error: e instanceof Error ? e.message : String(e) });
@@ -43,7 +44,7 @@ function useSearch(query: string): Search {
       window.clearTimeout(timer);
       controller.abort();
     };
-  }, [query]);
+  }, [projet, query]);
   if (answer.query === query) return { results: answer.results, error: answer.error, pending: false };
   return { results: [], error: null, pending: query.trim() !== "" };
 }
@@ -56,12 +57,12 @@ function statusText(query: string, search: Search): string {
   return `${search.results.length} résultat${search.results.length > 1 ? "s" : ""}.`;
 }
 
-export function CommandPalette({ onPick, onClose }: CommandPaletteProps) {
+export function CommandPalette({ projet, onPick, onClose }: CommandPaletteProps) {
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
   const dialog = useRef<HTMLDialogElement>(null);
   const list = useRef<HTMLUListElement>(null);
-  const search = useSearch(query);
+  const search = useSearch(projet, query);
   const { results } = search;
 
   // Opens as a modal; gives focus back to where it was when it closes.

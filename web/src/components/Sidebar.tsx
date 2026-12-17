@@ -3,8 +3,11 @@ import type { ProjectSummary } from "../../../src/shared/api-types.ts";
 import type { Folder } from "../graph/folders.ts";
 import { formatCount, kindLabel } from "../labels.ts";
 import type { Theme } from "../theme.ts";
+import { ProjectSwitcher } from "./ProjectSwitcher.tsx";
 
 interface SidebarProps {
+  projet: string;
+  onSwitchProject: (id: string) => void;
   summary: ProjectSummary;
   folders: Folder[];
   hiddenFolders: ReadonlySet<string>;
@@ -27,10 +30,13 @@ export function Sidebar(props: SidebarProps) {
   const inferred = summary.confidence["INFERRED"] ?? 0;
   const totalLinks = Object.values(summary.links).reduce((a, b) => a + b, 0);
   return (
-    <aside className="flex h-full w-72 shrink-0 flex-col gap-6 overflow-y-auto border-r border-rule bg-sheet px-5 py-5 dark:border-seam dark:bg-plate">
+    <aside className="flex h-full w-full shrink-0 md:w-72 flex-col gap-6 overflow-y-auto border-r border-rule bg-sheet px-5 py-5 dark:border-seam dark:bg-plate">
       <header>
         <h1 className="text-2xl font-bold tracking-tight">{summary.name}</h1>
         <p className="mt-1 text-sm text-muted dark:text-ash">{indexedLabel(summary.indexedAt)}</p>
+        <div className="mt-2">
+          <ProjectSwitcher current={props.projet} onSwitch={props.onSwitchProject} />
+        </div>
       </header>
 
       <button
@@ -55,7 +61,8 @@ export function Sidebar(props: SidebarProps) {
           ))}
         </dl>
         <p className="mt-3 text-sm text-muted dark:text-ash">
-          {formatCount(totalLinks)} liens, dont {formatCount(inferred)} supposés plutôt que lus dans le code.
+          {formatCount(totalLinks)} lien{totalLinks > 1 ? "s" : ""}, dont {formatCount(inferred)}{" "}
+          {inferred > 1 ? "supposés" : "supposé"} plutôt que lu{inferred > 1 ? "s" : ""} dans le code.
         </p>
       </section>
 

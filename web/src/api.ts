@@ -1,16 +1,32 @@
 /** Calls to the local skelton server. Errors carry the server's French message. */
-import type { NodeDetail, NodeInfo, ProjectMap, ProjectSummary } from "../../src/shared/api-types.ts";
+import type {
+  NodeDetail, NodeInfo, ProjectEntry, ProjectMap, ProjectSummary,
+} from "../../src/shared/api-types.ts";
 
-async function getJson<T>(url: string, signal?: AbortSignal): Promise<T> {
-  const res = await fetch(url, signal ? { signal } : {});
+async function request<T>(url: string, init: RequestInit = {}): Promise<T> {
+  const res = await fetch(url, init);
   const body = (await res.json().catch(() => null)) as { erreur?: string } | null;
   if (!res.ok) throw new Error(body?.erreur ?? `Le serveur skelton a répondu ${res.status}.`);
   if (body === null) throw new Error("Réponse illisible du serveur skelton : relance « skelton ui ».");
   return body as T;
 }
 
-export const fetchSummary = () => getJson<ProjectSummary>("api/projet");
-export const fetchMap = () => getJson<ProjectMap>("api/carte");
-export const fetchDetail = (id: number, signal?: AbortSignal) => getJson<NodeDetail>(`api/element?id=${id}`, signal);
-export const searchElements = (q: string, signal?: AbortSignal) =>
-  getJson<NodeInfo[]>(`api/chercher?q=${encodeURIComponent(q)}&limite=40`, signal);
+const q = encodeURIComponent;
+
+export const fetchProjects = () => request<ProjectEntry[]>("api/projets");
+export const addProject = (chemin: string) =>
+  request<ProjectEntry>("api/projets", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ chemin }),
+  });
+export const forgetProject = (id: string) => request<{ retire: boolean }>(`api/projets?projet=${q(id)}`, { method: "DELETE" });
+
+export const fetchSummary = (projet: string) => request<ProjectSummary>(`api/projet?projet=${q(projet)}`);
+export const fetchMap = (projet: string) => request<ProjectMap>(`api/carte?projet=${q(projet)}`);
+export const fetchDetail = (projet: string, id: number, signal?: AbortSignal) =>
+  request<NodeDetail>(`api/element?projet=${q(projet)}&id=${id}`, signal ? { signal } : {});
+export const findElement = (projet: string, chemin: string, nom: string | null) =>
+  request<NodeInfo>(`api/trouver?projet=${q(projet)}&chemin=${q(chemin)}${nom ? `&nom=${q(nom)}` : ""}`);
+export const searchElements = (projet: string, text: string, signal?: AbortSignal) =>
+  request<NodeInfo[]>(`api/chercher?projet=${q(projet)}&q=${q(text)}&limite=40`, signal ? { signal } : {});

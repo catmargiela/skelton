@@ -1,0 +1,46 @@
+/**
+ * The `skelton` command as the user runs it.
+ */
+import assert from "node:assert/strict";
+import { execFileSync, spawnSync } from "node:child_process";
+import { mkdirSync, readFileSync } from "node:fs";
+import path from "node:path";
+import { describe, it } from "node:test";
+
+import { copyFixture } from "./helpers.ts";
+
+const CLI = path.join(import.meta.dirname, "..", "src", "cli", "main.ts");
+
+function skelton(...args: string[]): string {
+  return execFileSync(process.execPath, [CLI, ...args], { encoding: "utf8" });
+}
+
+describe("skelton CLI", () => {
+  it("indexes a project, then reports its status in French", () => {
+    const root = copyFixture("ts-basic");
+    mkdirSync(path.join(root, ".git"));
+    const indexOutput = skelton("index", root);
+    assert.match(indexOutput, /Indexation terminée/);
+    assert.match(indexOutput, /« \.skelton\/ » ajouté au \.gitignore/);
+    assert.match(readFileSync(path.join(root, ".gitignore"), "utf8"), /^\.skelton\/$/m);
+
+    const statusOutput = skelton("status", root);
+    assert.match(statusOutput, /Fichiers : 9/);
+    assert.match(statusOutput, /l'index est à jour/);
+  });
+
+  it("prints JSON with --json", () => {
+    const root = copyFixture("ts-basic");
+    const summary = JSON.parse(skelton("index", root, "--json")) as { filesIndexed: number; gitignore: string };
+    assert.equal(summary.filesIndexed, 9);
+    assert.equal(summary.gitignore, "no-git");
+  });
+
+  it("explains errors in French without a stack trace", () => {
+    const result = spawnSync(process.execPath, [CLI, "status", "/nope/does-not-exist"], { encoding: "utf8" });
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /^Erreur : Dossier introuvable/);
+    const unknown = spawnSync(process.execPath, [CLI, "fly"], { encoding: "utf8" });
+    assert.match(unknown.stderr, /Commande inconnue : fly/);
+  });
+});

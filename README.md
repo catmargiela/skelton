@@ -9,7 +9,7 @@ appelle qui. Ce plan sert à deux choses :
 
 Tout se passe sur ton ordinateur : aucune IA, aucun envoi sur Internet, aucun coût.
 
-> État actuel : **étape 5a sur 10**. L'analyse des projets TypeScript / JavaScript fonctionne
+> État actuel : **étape 5b sur 10**. L'analyse des projets TypeScript / JavaScript fonctionne
 > (`index`, `status`), Claude Code peut interroger le plan (`connect`) et tu peux le voir dans
 > ton navigateur (`ui`). Le reste arrive étape par étape.
 
@@ -82,6 +82,16 @@ le fichier déclare de choses), une couleur par dossier, un trait quand un fichi
 autre. Clique sur un point, ou tape **Ctrl+K** pour chercher une fonction, une classe ou un
 fichier : le panneau de droite montre ce qu'il contient, qui l'utilise et ce qu'il utilise.
 Clique sur un dossier à gauche pour le masquer. Laisse le terminal ouvert ; **Ctrl+C** arrête.
+
+- **Plusieurs projets** : chaque projet analysé s'ajoute à une liste. « Changer de projet »
+  permet de passer de l'un à l'autre, d'en ajouter un en collant le chemin de son dossier, ou
+  d'en retirer un de la liste (rien n'est supprimé sur le disque).
+- **L'adresse de la page garde ce que tu regardes** (projet, élément, dossiers masqués) : tu
+  peux la mettre en favori ou la recharger. Le bouton Retour du navigateur revient à
+  l'élément précédent.
+- **Sur téléphone ou petite fenêtre**, le menu passe en haut et le détail s'ouvre en bas.
+- **Au clavier** (après Tab jusqu'à la carte) : flèches pour déplacer, + et − pour zoomer,
+  0 pour tout voir, N et P pour passer d'un fichier lié au suivant.
 
 Tout reste sur ton ordinateur : la page n'est accessible que depuis ta machine.
 

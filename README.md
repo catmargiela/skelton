@@ -9,7 +9,7 @@ appelle qui. Ce plan sert à deux choses :
 
 Tout se passe sur ton ordinateur : aucune IA, aucun envoi sur Internet, aucun coût.
 
-> État actuel : **étape 5b sur 10**. L'analyse des projets TypeScript / JavaScript fonctionne
+> État actuel : **étape 6 sur 10**. L'analyse des projets TypeScript / JavaScript fonctionne
 > (`index`, `status`), Claude Code peut interroger le plan (`connect`) et tu peux le voir dans
 > ton navigateur (`ui`). Le reste arrive étape par étape.
 
@@ -61,7 +61,9 @@ skelton index C:\chemin\vers\mon-projet
 
 skelton crée un dossier caché `.skelton/` dans ton projet, qui contient le plan
 (un fichier de base de données). Il l'ajoute aussi au `.gitignore` pour qu'il ne soit
-jamais envoyé sur GitHub. Relancer la commande ne réanalyse que les fichiers modifiés.
+jamais envoyé sur GitHub. Relancer la commande ne réanalyse que les fichiers modifiés :
+moins d'une seconde pour un fichier, même sur un projet de 15 000 fichiers. Pendant
+l'analyse, une ligne montre où elle en est.
 
 **Voir l'état du plan** :
 
@@ -94,6 +96,10 @@ autre. Clique sur un point, ou tape **Ctrl+K** pour chercher une fonction, une c
 fichier : le panneau de droite montre ce qu'il contient, qui l'utilise et ce qu'il utilise.
 Clique sur un dossier à gauche pour le masquer. Laisse le terminal ouvert ; **Ctrl+C** arrête.
 
+**Le plan suit tes modifications** : quand tu enregistres un fichier, la page se met à jour
+toute seule en moins d'une seconde, sans bouger la vue. Une ligne sous le nom du projet dit
+quand a eu lieu la dernière mise à jour.
+
 - **Plusieurs projets** : chaque projet analysé s'ajoute à une liste. « Changer de projet »
   permet de passer de l'un à l'autre, d'en ajouter un en collant le chemin de son dossier, ou
   d'en retirer un de la liste (rien n'est supprimé sur le disque).
@@ -113,7 +119,8 @@ skelton connect
 ```
 
 C'est tout : dans **chaque** projet où tu ouvres Claude Code, skelton met le plan à jour au
-démarrage et Claude Code peut lui poser ces questions :
+démarrage, puis après chaque modification de fichier (Claude voit donc aussi le code qu'il
+vient d'écrire), et Claude Code peut lui poser ces questions :
 
 | Outil | Ce qu'il répond |
 |---|---|

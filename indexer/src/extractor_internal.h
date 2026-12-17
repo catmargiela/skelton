@@ -18,7 +18,8 @@ struct WalkContext {
   std::string defaultExportName;          // name in `export default a`
 };
 
-inline std::string_view nodeType(TSNode n) { return ts_node_type(n); }
+// Null-safe: ts_node_type() crashes on a null node (a missing field, a JSX fragment's absent name…).
+inline std::string_view nodeType(TSNode n) { return ts_node_is_null(n) ? std::string_view() : ts_node_type(n); }
 inline int startLine(TSNode n) { return static_cast<int>(ts_node_start_point(n).row) + 1; }
 inline int endLine(TSNode n) { return static_cast<int>(ts_node_end_point(n).row) + 1; }
 

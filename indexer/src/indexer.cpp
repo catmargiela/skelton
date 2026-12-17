@@ -137,7 +137,12 @@ IndexSummary runIndex(const Options& options) {
       ++summary.filesIndexed;
     }
   }
-  resolveEdges(db);
+  // Links only change when files do: skip the project-wide pass on a no-op run.
+  const bool graphChanged = summary.filesIndexed > 0 || summary.filesRemoved > 0 ||
+                            std::any_of(jobs.begin(), jobs.end(), [](const Job& j) {
+                              return j.outcome == Outcome::Unreadable && j.stored != nullptr;
+                            });
+  if (graphChanged) resolveEdges(db);
   writeMeta(db, toUtf8(root), options.excludeTests, now);
   tx.commit();
 

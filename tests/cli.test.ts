@@ -25,14 +25,14 @@ describe("skelton CLI", () => {
     assert.match(readFileSync(path.join(root, ".gitignore"), "utf8"), /^\.skelton\/$/m);
 
     const statusOutput = skelton("status", root);
-    assert.match(statusOutput, /Fichiers : 9/);
+    assert.match(statusOutput, /Fichiers : 10/);
     assert.match(statusOutput, /l'index est à jour/);
   });
 
   it("prints JSON with --json", () => {
     const root = copyFixture("ts-basic");
     const summary = JSON.parse(skelton("index", root, "--json")) as { filesIndexed: number; gitignore: string };
-    assert.equal(summary.filesIndexed, 9);
+    assert.equal(summary.filesIndexed, 10);
     assert.equal(summary.gitignore, "no-git");
   });
 

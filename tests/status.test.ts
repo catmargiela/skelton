@@ -22,9 +22,9 @@ describe("status", () => {
     await runIndexer(root);
     const status = await getStatus(root);
     assert.ok(status.indexed);
-    assert.equal(status.files, 9);
+    assert.equal(status.files, 10);
     assert.equal(status.filesWithErrors, 1);
-    assert.deepEqual({ ...status.languages }, { typescript: 6, tsx: 2, javascript: 1 });
+    assert.deepEqual({ ...status.languages }, { typescript: 6, tsx: 3, javascript: 1 });
     assert.equal(status.nodesByKind["class"], 4); // UserService, BaseService, Animal, Dog
     assert.equal(status.edgesByConfidence["INFERRED"], 1);
     assert.deepEqual(status.changes, { added: [], modified: [], deleted: [] });

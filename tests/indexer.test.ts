@@ -14,8 +14,8 @@ describe("indexer: symbols", async () => {
   const summary = await runIndexer(root);
 
   it("indexes every supported file and reports syntax errors", () => {
-    assert.equal(summary.filesScanned, 9);
-    assert.equal(summary.filesIndexed, 9);
+    assert.equal(summary.filesScanned, 10);
+    assert.equal(summary.filesIndexed, 10);
     assert.equal(summary.filesWithErrors, 1);
   });
 
@@ -68,6 +68,7 @@ describe("indexer: links", async () => {
     "Dog -extends-> Animal [EXTRACTED]",
     "service -instantiates-> UserService [EXTRACTED]",
     "Cart -renders-> Price [EXTRACTED]",
+    "List -renders-> Price [EXTRACTED]",                     // inside a <>…</> fragment
     "Cart -calls-> UserService.total [INFERRED]",            // service.total(): guessed from `new`
     "src/components/Cart.tsx -imports-> src/components/Price.tsx [EXTRACTED]",
     "src/lib/index.ts -imports-> src/lib/math.ts [EXTRACTED]",
@@ -86,7 +87,7 @@ describe("indexer: incremental runs", () => {
     await runIndexer(root);
     const second = await runIndexer(root);
     assert.equal(second.filesIndexed, 0);
-    assert.equal(second.filesUnchanged, 9);
+    assert.equal(second.filesUnchanged, 10);
   });
 
   it("reindexes only the edited file and updates links from other files", async () => {
@@ -129,7 +130,7 @@ describe("indexer: which files", () => {
     writeFileSync(path.join(root, "src/lib/math.test.ts"), "export const b = 2;\n");
     writeFileSync(path.join(root, ".skeltonignore"), "src/components/\n");
     const summary = await runIndexer(root, { excludeTests: true });
-    assert.equal(summary.filesScanned, 7); // 9 - 2 components; both test files skipped
+    assert.equal(summary.filesScanned, 7); // 10 - 3 components; both test files skipped
   });
 
   it("works with accented file and folder names", async () => {

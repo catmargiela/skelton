@@ -21,7 +21,7 @@ interface SidebarProps {
 }
 
 const SHOWN_FOLDERS = 14;
-const KIND_ORDER = ["class", "function", "method", "interface", "type", "enum", "variable"];
+const KIND_ORDER = ["class", "function", "method", "interface", "type", "enum", "variable", "namespace"];
 
 function indexedLabel(iso: string | null): string {
   if (!iso) return "jamais analysé";

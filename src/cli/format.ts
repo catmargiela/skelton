@@ -15,6 +15,7 @@ const NODE_LABELS: Record<string, Label> = {
   type: ["type", "types"],
   enum: ["énumération", "énumérations"],
   variable: ["variable", "variables"],
+  namespace: ["paquet", "paquets"],
 };
 
 const EDGE_LABELS: Record<string, Label> = {

@@ -24,6 +24,10 @@ bool sharesFolderScope(std::string_view path) { return endsWith(path, ".go"); }
 
 std::string_view folderOf(std::string_view path) { return dirName(path); }
 
+bool usesNamespaces(std::string_view path) {
+  return endsWith(path, ".java") || endsWith(path, ".kt") || endsWith(path, ".kts") || endsWith(path, ".cs");
+}
+
 std::optional<std::string> normalizePath(std::string_view path) {
   std::vector<std::string_view> parts;
   std::size_t start = 0;
@@ -345,7 +349,7 @@ std::optional<ModuleTarget> ModuleResolver::submodule(std::string_view fromPath,
 }
 
 std::optional<ModuleTarget> ModuleResolver::resolve(std::string_view fromPath, std::string_view specifier) const {
-  if (specifier.empty()) return std::nullopt;
+  if (specifier.empty() || usesNamespaces(fromPath)) return std::nullopt;  // see the resolver's namespaces
   if (isPythonPath(fromPath)) return resolvePython(fromPath, specifier);
   if (endsWith(fromPath, ".go")) return resolveGo(specifier);
   if (endsWith(fromPath, ".rs")) return resolveRust(fromPath, specifier);

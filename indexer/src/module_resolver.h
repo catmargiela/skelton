@@ -20,6 +20,10 @@ struct ModuleTarget {
 // top-level names are visible to each other without an import.
 bool sharesFolderScope(std::string_view path);
 
+// True for languages that name code by namespace/package rather than by file (Java, Kotlin, C#):
+// their imports name a namespace ("com.acme.util") and the resolver finds types through it.
+bool usesNamespaces(std::string_view path);
+
 // "a/b/c.go" -> "a/b"; "" at the root.
 std::string_view folderOf(std::string_view path);
 

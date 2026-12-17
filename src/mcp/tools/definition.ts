@@ -20,7 +20,7 @@ export interface DefinitionArgs {
 
 const EXCERPT_LINES = 8;
 const MAX_HOMONYMS = 5;
-const CONTAINER_KINDS = new Set(["class", "interface"]);
+const CONTAINER_KINDS = new Set(["class", "interface", "namespace"]);
 
 function describeLinks(db: DatabaseSync, node: NodeInfo, out: BudgetedText): void {
   if (node.parentId !== null) {

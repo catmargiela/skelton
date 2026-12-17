@@ -8,6 +8,7 @@ const KINDS: Record<string, [string, string]> = {
   type: ["type", "types"],
   enum: ["énumération", "énumérations"],
   variable: ["constante", "constantes"],
+  namespace: ["paquet", "paquets"],
 };
 
 export function kindLabel(kind: string, count = 1): string {

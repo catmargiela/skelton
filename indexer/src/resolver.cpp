@@ -136,6 +136,15 @@ class Resolver {
 
   void resolveImports() {
     for (const auto& imp : g_.imports) {
+      if (usesNamespaces(g_.filePaths.at(imp.fileId))) {  // "a.b.C": type C of namespace a.b
+        const auto dot = imp.specifier.rfind('.');
+        if (dot == std::string::npos) continue;
+        const auto found = inNamespace(imp.specifier.substr(0, dot), imp.specifier.substr(dot + 1));
+        if (!found) continue;
+        const std::int64_t target = g_.nodes.at(found->id).fileId;
+        if (target != imp.fileId) addEdge(edges_, g_.fileNodes[imp.fileId], g_.fileNodes[target], "imports", false, imp.line);
+        continue;
+      }
       const auto target = module(imp.fileId, imp.specifier);
       if (!target || target->fileId == imp.fileId) continue;
       addEdge(edges_, g_.fileNodes[imp.fileId], g_.fileNodes[target->fileId], "imports", target->inferred, imp.line);
@@ -183,7 +192,51 @@ class Resolver {
     return std::nullopt;
   }
 
+  std::optional<Resolved> inNamespace(const std::string& ns, const std::string& name) const {
+    const auto scope = g_.namespaces.find(ns);
+    if (scope == g_.namespaces.end()) return std::nullopt;
+    const auto it = scope->second.find(name);
+    if (it == scope->second.end()) return std::nullopt;
+    return Resolved{it->second, false};
+  }
+
+  // Java, Kotlin, C#: the file, its namespace and the enclosing ones, its imports by name, then
+  // its wildcard imports (`import a.*`, `using A;`).
+  Lookup lookupNamespaced(std::int64_t fileId, const std::string& name) const {
+    if (auto scope = g_.topLevel.find(fileId); scope != g_.topLevel.end()) {
+      if (auto it = scope->second.find(name); it != scope->second.end()) return {Resolved{it->second, false}, false};
+    }
+    const auto bindings = g_.bindings.find(fileId);
+    if (bindings != g_.bindings.end()) {
+      for (const auto& b : bindings->second) {
+        if (b.localName != name) continue;
+        if (auto found = inNamespace(b.specifier, b.importedName)) return {found, false};
+        return {std::nullopt, !g_.namespaces.count(b.specifier)};  // a library type
+      }
+    }
+    std::vector<std::string> own{""};
+    if (auto it = g_.fileNamespaces.find(fileId); it != g_.fileNamespaces.end()) own = it->second;
+    for (std::string ns : own) {
+      for (;;) {
+        if (auto found = inNamespace(ns, name)) return {found, false};
+        const auto dot = ns.rfind('.');
+        if (ns.empty()) break;
+        ns = dot == std::string::npos ? "" : ns.substr(0, dot);
+      }
+    }
+    bool external = false;
+    if (bindings != g_.bindings.end()) {
+      for (const auto& b : bindings->second) {
+        if (b.localName != "*") continue;
+        if (auto found = inNamespace(b.specifier, name)) return {found, false};
+        external = external || !g_.namespaces.count(b.specifier);
+      }
+    }
+    return {std::nullopt, external};
+  }
+
   Lookup lookupInFile(std::int64_t fileId, const std::string& name) const {
+    if (usesNamespaces(g_.filePaths.at(fileId))) return lookupNamespaced(fileId, name);
     if (auto bindings = g_.bindings.find(fileId); bindings != g_.bindings.end()) {
       for (const auto& b : bindings->second) {
         if (b.reExport || b.localName != name) continue;
@@ -267,9 +320,22 @@ class Resolver {
     return 0;
   }
 
+  // Java, Kotlin, C#: a type declared inside an enclosing class is visible by its simple name.
+  std::optional<Resolved> nestedType(const RefRow& r, const std::string& name) const {
+    if (!usesNamespaces(g_.filePaths.at(r.fileId))) return std::nullopt;
+    for (std::int64_t cls = enclosingClass(r.sourceId); cls != 0; cls = enclosingClass(g_.nodes.at(cls).parentId)) {
+      if (auto found = memberOf(cls, name, false, 0); found && g_.nodes.at(found->id).kind != "method") return found;
+    }
+    return std::nullopt;
+  }
+
   std::optional<Resolved> resolvePlain(const RefRow& r) const {
+    if (auto nested = nestedType(r, r.name)) return nested;
     const Lookup local = lookupInFile(r.fileId, r.name);
     if (local.symbol || local.external) return local.symbol;
+    // Java, Kotlin, C#: a type found neither in the package nor in the imports is a library one
+    // (String, List…); only calls on unknown objects are worth a guess.
+    if (usesNamespaces(g_.filePaths.at(r.fileId)) && r.kind != "call") return std::nullopt;
     // Go sees only its package and its imports: a plain name found in neither is a built-in
     // (len, append, panic…), never a symbol of another package.
     if (sharesFolderScope(g_.filePaths.at(r.fileId))) return std::nullopt;
@@ -286,7 +352,8 @@ class Resolver {
       return cls ? memberOf(cls, r.name, false, 0) : std::nullopt;
     }
     if (r.objectName != "?") {
-      const Lookup object = lookupInFile(r.fileId, r.objectName);
+      const auto nested = nestedType(r, r.objectName);
+      const Lookup object = nested ? Lookup{nested, false} : lookupInFile(r.fileId, r.objectName);
       if (object.external) return std::nullopt;  // lodash.map(), path.join()…
       if (object.symbol) {
         const NodeRow& target = g_.nodes.at(object.symbol->id);

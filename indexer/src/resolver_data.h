@@ -49,6 +49,8 @@ struct GraphData {
   std::unordered_map<std::int64_t, Scope> members;             // class id -> methods
   std::unordered_map<std::string, std::vector<std::int64_t>> byName;  // every symbol, project-wide
   std::unordered_map<std::int64_t, std::vector<BindingRow>> bindings;  // file id -> bindings
+  std::unordered_map<std::string, Scope> namespaces;            // "com.acme.util" -> its types (all files)
+  std::unordered_map<std::int64_t, std::vector<std::string>> fileNamespaces;  // file id -> namespaces it declares
   std::vector<std::int64_t> detachedMethods;  // methods declared outside their type (Go: "Server.Start")
   std::vector<RefRow> refs;
   std::vector<ImportRow> imports;

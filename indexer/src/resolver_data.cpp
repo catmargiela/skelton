@@ -1,5 +1,7 @@
 #include "resolver_data.h"
 
+#include "module_resolver.h"
+
 namespace skelton::detail {
 
 GraphData loadGraphData(Database& db, bool affectedOnly) {
@@ -29,6 +31,7 @@ GraphData loadGraphData(Database& db, bool affectedOnly) {
   // that, between two symbols with the same name, the first declared always wins.
   for (const std::int64_t id : g.nodeOrder) {
     const NodeRow& n = g.nodes.at(id);
+    if (n.kind == "namespace") g.fileNamespaces[n.fileId].push_back(n.qualifiedName);
     if (n.kind == "file" || n.parentId == 0) continue;
     const auto parent = g.nodes.find(n.parentId);
     if (parent == g.nodes.end()) continue;
@@ -36,6 +39,12 @@ GraphData loadGraphData(Database& db, bool affectedOnly) {
       g.detachedMethods.push_back(id);  // its type is found by the resolver, maybe in another file
     } else if (parent->second.kind == "file") {
       g.topLevel[n.fileId].try_emplace(n.name, id);
+      if (n.kind != "namespace" && usesNamespaces(g.filePaths.at(n.fileId)) && !g.fileNamespaces.count(n.fileId)) {
+        g.namespaces[""].try_emplace(n.name, id);  // a Java file without a package
+      }
+    } else if (parent->second.kind == "namespace") {
+      g.topLevel[n.fileId].try_emplace(n.name, id);  // a type of the file, inside its package
+      if (n.kind != "namespace") g.namespaces[parent->second.qualifiedName].try_emplace(n.name, id);
     } else if (parent->second.kind == "class") {
       g.members[n.parentId].try_emplace(n.name, id);
     }

@@ -24,6 +24,7 @@ std::string languageForPath(std::string_view relPath) {
   if (endsWith(relPath, ".py")) return "python";
   if (endsWith(relPath, ".go")) return "go";
   if (endsWith(relPath, ".rs")) return "rust";
+  if (endsWith(relPath, ".java")) return "java";
   return "";
 }
 

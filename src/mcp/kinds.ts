@@ -9,6 +9,7 @@ export const KIND_BY_FRENCH = {
   type: "type",
   enum: "enum",
   variable: "variable",
+  paquet: "namespace",
   fichier: "file",
 } as const;
 

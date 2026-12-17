@@ -16,6 +16,7 @@ const TSLanguage* tree_sitter_javascript();
 const TSLanguage* tree_sitter_python();
 const TSLanguage* tree_sitter_go();
 const TSLanguage* tree_sitter_rust();
+const TSLanguage* tree_sitter_java();
 }
 
 namespace skelton {
@@ -271,6 +272,7 @@ FileExtract Extractor::extract(std::string_view relPath, std::string_view langua
                            : language == "python"     ? tree_sitter_python()
                            : language == "go"         ? tree_sitter_go()
                            : language == "rust"       ? tree_sitter_rust()
+                           : language == "java"       ? tree_sitter_java()
                                                       : tree_sitter_javascript();
   ts_parser_set_language(impl_->parser, lang);
   TSTree* tree = ts_parser_parse_string(impl_->parser, nullptr, source.data(), static_cast<uint32_t>(source.size()));
@@ -287,6 +289,8 @@ FileExtract Extractor::extract(std::string_view relPath, std::string_view langua
     extractGo(root, source, out);
   } else if (language == "rust") {
     extractRust(root, source, out);
+  } else if (language == "java") {
+    extractJava(root, source, out);
   } else {
     WalkContext ctx{source, out, {}, {}};
     Walker(ctx).run(root);

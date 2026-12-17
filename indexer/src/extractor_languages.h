@@ -9,6 +9,7 @@ namespace skelton::detail {
 void extractPython(TSNode root, std::string_view source, FileExtract& out);
 void extractGo(TSNode root, std::string_view source, FileExtract& out);
 void extractRust(TSNode root, std::string_view source, FileExtract& out);
+void extractJava(TSNode root, std::string_view source, FileExtract& out);
 
 // Comment lines right above a declaration, without their markers (//, #, /* */, ///).
 std::string commentsAbove(TSNode decl, std::string_view source);

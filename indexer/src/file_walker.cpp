@@ -21,6 +21,7 @@ std::string languageForPath(std::string_view relPath) {
   for (std::string_view ext : {".js", ".jsx", ".mjs", ".cjs"}) {
     if (endsWith(relPath, ext)) return "javascript";
   }
+  if (endsWith(relPath, ".py")) return "python";
   return "";
 }
 

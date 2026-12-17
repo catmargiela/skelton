@@ -22,7 +22,13 @@ const std::unordered_set<std::string> kCommonMethodNames = {
     "values", "entries", "get", "set", "has", "delete", "add", "clear", "then", "catch", "finally",
     "toString", "valueOf", "log", "error", "warn", "info", "debug", "apply", "call", "bind", "replace",
     "trim", "toFixed", "parse", "stringify", "send", "json", "on", "emit", "close", "open", "next",
-    "write", "read", "start", "stop", "run", "update", "create", "remove", "init", "render", "default"};
+    "write", "read", "start", "stop", "run", "update", "create", "remove", "init", "render", "default",
+    // Python built-in types (list, dict, str, file…)
+    "append", "extend", "insert", "items", "format", "strip", "lstrip", "rstrip", "lower", "upper",
+    "startswith", "endswith", "encode", "decode", "copy", "count", "index", "setdefault", "exists"};
+
+// Python: every name a module imports can be imported from it (`from pkg import X` re-exports).
+bool importsAreExports(const std::string& path) { return path.size() > 3 && path.compare(path.size() - 3, 3, ".py") == 0; }
 
 struct Resolved {
   std::int64_t id = 0;
@@ -93,10 +99,14 @@ class Resolver {
     }
     const auto bindings = g_.bindings.find(fileId);
     if (bindings == g_.bindings.end()) return std::nullopt;
+    const bool allImports = importsAreExports(g_.filePaths.at(fileId));
     for (const auto& b : bindings->second) {  // export { name } from "./x"  /  export * from "./x"
-      if (!b.reExport || (b.localName != name && b.localName != "*")) continue;
+      if (!(b.reExport || allImports) || (b.localName != name && b.localName != "*")) continue;
       const auto target = module(fileId, b.specifier);
       if (!target) continue;
+      if (b.importedName == "*" && b.localName == name) {  // a module imported under that name
+        return Resolved{g_.fileNodes.at(target->fileId), target->inferred};
+      }
       const std::string& forwarded = b.localName == "*" ? name : b.importedName;
       if (auto found = exportedSymbol(target->fileId, forwarded, depth + 1)) {
         return Resolved{found->id, found->inferred || target->inferred};
@@ -113,14 +123,38 @@ class Resolver {
         if (!target) return {std::nullopt, true};
         if (b.importedName == "*") return {Resolved{g_.fileNodes.at(target->fileId), target->inferred}, false};
         auto found = exportedSymbol(target->fileId, b.importedName, 0);
-        if (found) found->inferred = found->inferred || target->inferred;
+        if (found) {
+          found->inferred = found->inferred || target->inferred;
+        } else if (auto sub = modules_.submodule(g_.filePaths.at(fileId), b.specifier, b.importedName)) {
+          found = Resolved{g_.fileNodes.at(sub->fileId), sub->inferred};  // from pkg import module
+        }
         return {found, false};
       }
     }
     if (auto scope = g_.topLevel.find(fileId); scope != g_.topLevel.end()) {
       if (auto it = scope->second.find(name); it != scope->second.end()) return {Resolved{it->second, false}, false};
     }
-    return {};
+    return fromWildcardImport(fileId, name);
+  }
+
+  // Python `from m import *`: the name may come from any of them (TypeScript has no such import).
+  Lookup fromWildcardImport(std::int64_t fileId, const std::string& name) const {
+    const auto bindings = g_.bindings.find(fileId);
+    if (bindings == g_.bindings.end()) return {};
+    bool external = false;
+    for (const auto& b : bindings->second) {
+      if (b.reExport || b.localName != "*") continue;
+      const auto target = module(fileId, b.specifier);
+      if (!target) {
+        external = true;
+        continue;
+      }
+      if (auto found = exportedSymbol(target->fileId, name, 0)) {
+        found->inferred = found->inferred || target->inferred;
+        return {found, false};
+      }
+    }
+    return {std::nullopt, external};
   }
 
   // Only candidate when exactly one symbol of an accepted kind has this name in the whole project.
@@ -191,6 +225,9 @@ class Resolver {
         }
       }
     }
+    if (r.kind == "new") return uniqueByName(r.name, {"class"});  // new lib.Service(), lib.Service()
+    if (r.kind == "extends") return uniqueByName(r.name, {"class", "interface"});
+    if (r.kind == "implements") return uniqueByName(r.name, {"interface", "class"});
     if (kCommonMethodNames.count(r.name)) return std::nullopt;
     return uniqueByName(r.name, {"method"});
   }
@@ -198,7 +235,9 @@ class Resolver {
   void resolveRef(const RefRow& r) {
     const auto target = r.objectName.empty() ? resolvePlain(r) : resolveMember(r);
     if (!target) return;
-    const std::string kind = r.kind == "call"     ? "calls"
+    const bool callsClass = r.kind == "call" && g_.nodes.at(target->id).kind == "class";  // Python: Service()
+    const std::string kind = callsClass           ? "instantiates"
+                             : r.kind == "call"     ? "calls"
                              : r.kind == "new"    ? "instantiates"
                              : r.kind == "render" ? "renders"
                                                   : r.kind;  // extends, implements

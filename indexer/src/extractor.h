@@ -10,7 +10,7 @@ namespace skelton {
 
 // Bump when the extractor finds different things in the same source (new symbol kinds,
 // signature format…): every file is then parsed again once, even if unchanged.
-constexpr int kExtractorVersion = 2;
+constexpr int kExtractorVersion = 3;
 
 enum class Exported { No = 0, Named = 1, Default = 2 };
 
@@ -63,7 +63,7 @@ class Extractor {
   Extractor(const Extractor&) = delete;
   Extractor& operator=(const Extractor&) = delete;
 
-  // language: "typescript", "tsx" or "javascript".
+  // language: a name returned by languageForPath() ("typescript", "python"…).
   FileExtract extract(std::string_view relPath, std::string_view language, std::string_view source);
 
  private:

@@ -6,12 +6,14 @@
 #include <vector>
 
 #include "extractor_internal.h"
+#include "extractor_languages.h"
 #include "text_utils.h"
 
 extern "C" {
 const TSLanguage* tree_sitter_typescript();
 const TSLanguage* tree_sitter_tsx();
 const TSLanguage* tree_sitter_javascript();
+const TSLanguage* tree_sitter_python();
 }
 
 namespace skelton {
@@ -264,6 +266,7 @@ FileExtract Extractor::extract(std::string_view relPath, std::string_view langua
 
   const TSLanguage* lang = language == "tsx"          ? tree_sitter_tsx()
                            : language == "typescript" ? tree_sitter_typescript()
+                           : language == "python"     ? tree_sitter_python()
                                                       : tree_sitter_javascript();
   ts_parser_set_language(impl_->parser, lang);
   TSTree* tree = ts_parser_parse_string(impl_->parser, nullptr, source.data(), static_cast<uint32_t>(source.size()));
@@ -274,9 +277,13 @@ FileExtract Extractor::extract(std::string_view relPath, std::string_view langua
   const TSNode root = ts_tree_root_node(tree);
   out.hasSyntaxErrors = ts_node_has_error(root);
 
-  WalkContext ctx{source, out, {}, {}};
-  Walker(ctx).run(root);
-  applyExportLists(ctx, out);
+  if (language == "python") {
+    extractPython(root, source, out);
+  } else {
+    WalkContext ctx{source, out, {}, {}};
+    Walker(ctx).run(root);
+    applyExportLists(ctx, out);
+  }
   ts_tree_delete(tree);
   return out;
 }

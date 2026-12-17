@@ -15,7 +15,7 @@ namespace {
 constexpr int kMaxExtends = 8;
 // Part of the fingerprint: raise it when the way imports are resolved changes, so existing
 // indexes redo their links once with the new rules.
-constexpr int kResolutionVersion = 2;
+constexpr int kResolutionVersion = 3;
 
 std::string parentDir(std::string_view path) {
   const auto slash = path.rfind('/');

@@ -10,6 +10,8 @@ namespace {
 
 constexpr std::string_view kExtensions[] = {".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".mts", ".cts"};
 
+bool isPythonPath(std::string_view path) { return endsWith(path, ".py"); }
+
 std::string_view dirName(std::string_view path) {
   const auto slash = path.rfind('/');
   return slash == std::string_view::npos ? std::string_view() : path.substr(0, slash);
@@ -165,8 +167,60 @@ std::optional<ModuleTarget> ModuleResolver::guess(std::string_view specifier) co
   return std::nullopt;
 }
 
+std::optional<std::int64_t> ModuleResolver::findPython(const std::string& base) const {
+  for (std::string_view suffix : {".py", "/__init__.py"}) {
+    if (auto it = files_.find(base + std::string(suffix)); it != files_.end()) return it->second;
+  }
+  return std::nullopt;
+}
+
+// "a.b" from the folders Python would search: the project root, src/, then each folder above
+// the importing file (a monorepo's backend/ for "app.models"). ".x" / "..x" are relative.
+std::optional<ModuleTarget> ModuleResolver::resolvePython(std::string_view fromPath, std::string_view specifier) const {
+  std::size_t dots = 0;
+  while (dots < specifier.size() && specifier[dots] == '.') ++dots;
+  std::string rest(specifier.substr(dots));
+  for (char& c : rest) {
+    if (c == '.') c = '/';
+  }
+  if (dots > 0) {
+    std::string dir(dirName(fromPath));
+    for (std::size_t up = 1; up < dots; ++up) {
+      if (dir.empty()) return std::nullopt;  // above the project
+      dir = std::string(dirName(dir));
+    }
+    const std::string base = rest.empty() ? dir : (dir.empty() ? rest : dir + "/" + rest);
+    if (rest.empty()) {
+      if (auto it = files_.find(dir.empty() ? "__init__.py" : dir + "/__init__.py"); it != files_.end()) {
+        return ModuleTarget{it->second, false};
+      }
+      return std::nullopt;
+    }
+    if (auto id = findPython(base)) return ModuleTarget{*id, false};
+    return std::nullopt;
+  }
+  if (rest.empty()) return std::nullopt;
+  std::vector<std::string> roots{"", "src"};
+  for (std::string_view dir = dirName(fromPath); !dir.empty(); dir = dirName(dir)) {
+    roots.insert(roots.begin() + 2, std::string(dir));  // shallowest first, after "" and src
+  }
+  for (const auto& root : roots) {
+    if (auto id = findPython(root.empty() ? rest : root + "/" + rest)) return ModuleTarget{*id, false};
+  }
+  return std::nullopt;
+}
+
+std::optional<ModuleTarget> ModuleResolver::submodule(std::string_view fromPath, std::string_view specifier,
+                                                      std::string_view name) const {
+  if (!isPythonPath(fromPath)) return std::nullopt;
+  std::string joined(specifier);
+  if (!endsWith(joined, ".")) joined += ".";
+  return resolvePython(fromPath, joined + std::string(name));
+}
+
 std::optional<ModuleTarget> ModuleResolver::resolve(std::string_view fromPath, std::string_view specifier) const {
   if (specifier.empty()) return std::nullopt;
+  if (isPythonPath(fromPath)) return resolvePython(fromPath, specifier);
   if (startsWith(specifier, "./") || startsWith(specifier, "../") || specifier == "." || specifier == "..") {
     const auto path = normalizePath(std::string(dirName(fromPath)) + "/" + std::string(specifier));
     if (!path) return std::nullopt;

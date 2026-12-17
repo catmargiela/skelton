@@ -14,7 +14,7 @@ namespace skelton {
 struct SourceFile {
   std::string relPath;             // UTF-8, '/' separators, relative to the root
   std::filesystem::path absPath;
-  std::string language;            // "typescript", "tsx" or "javascript"
+  std::string language;            // see languageForPath()
   std::int64_t size = 0;
   std::int64_t mtime = 0;          // raw file-clock ticks; only compared on the same machine
 };

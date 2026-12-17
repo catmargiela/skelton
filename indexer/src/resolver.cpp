@@ -1,0 +1,225 @@
+#include "resolver.h"
+
+#include <optional>
+#include <unordered_set>
+
+#include "module_resolver.h"
+#include "resolver_data.h"
+
+namespace skelton {
+
+using namespace detail;
+
+namespace {
+
+constexpr int kMaxDepth = 6;  // re-export chains and inheritance chains
+
+// Method names so common in built-in objects (arrays, promises, console…) that a
+// project-wide guess on the name alone would mostly be wrong.
+const std::unordered_set<std::string> kCommonMethodNames = {
+    "map", "filter", "reduce", "forEach", "push", "pop", "shift", "unshift", "slice", "splice", "join",
+    "split", "concat", "includes", "indexOf", "find", "findIndex", "some", "every", "sort", "keys",
+    "values", "entries", "get", "set", "has", "delete", "add", "clear", "then", "catch", "finally",
+    "toString", "valueOf", "log", "error", "warn", "info", "debug", "apply", "call", "bind", "replace",
+    "trim", "toFixed", "parse", "stringify", "send", "json", "on", "emit", "close", "open", "next",
+    "write", "read", "start", "stop", "run", "update", "create", "remove", "init", "render", "default"};
+
+struct Resolved {
+  std::int64_t id = 0;
+  bool inferred = false;
+};
+
+// Result of looking a plain name up in a file's scope.
+struct Lookup {
+  std::optional<Resolved> symbol;
+  bool external = false;  // imported from a package: never guess a project symbol for it
+};
+
+class Resolver {
+ public:
+  explicit Resolver(GraphData& g) : g_(g), modules_(buildPathIndex(g)) {}
+
+  EdgeMap run() {
+    resolveImports();
+    // Pass 1: inheritance and instantiation, needed to follow `this.x()` and `service.x()`.
+    for (const auto& r : g_.refs) {
+      if (r.kind == "extends" || r.kind == "implements" || r.kind == "new") resolveRef(r);
+    }
+    for (const auto& r : g_.refs) {
+      if (r.kind == "call" || r.kind == "render") resolveRef(r);
+    }
+    return std::move(edges_);
+  }
+
+ private:
+  GraphData& g_;
+  ModuleResolver modules_;
+  EdgeMap edges_;
+  std::unordered_map<std::int64_t, Resolved> baseClass_;     // class id -> class it extends
+  std::unordered_map<std::int64_t, Resolved> instanceOf_;    // variable id -> class it holds
+
+  static std::unordered_map<std::string, std::int64_t> buildPathIndex(const GraphData& g) {
+    std::unordered_map<std::string, std::int64_t> index;
+    for (const auto& [id, path] : g.filePaths) index.emplace(path, id);
+    return index;
+  }
+
+  std::optional<ModuleTarget> module(std::int64_t fileId, const std::string& specifier) const {
+    return modules_.resolve(g_.filePaths.at(fileId), specifier);
+  }
+
+  void resolveImports() {
+    for (const auto& imp : g_.imports) {
+      const auto target = module(imp.fileId, imp.specifier);
+      if (!target || target->fileId == imp.fileId) continue;
+      addEdge(edges_, g_.fileNodes[imp.fileId], g_.fileNodes[target->fileId], "imports", target->inferred, imp.line);
+    }
+  }
+
+  // Symbol exported by a file under `name` ("default" for the default export), following re-exports.
+  std::optional<Resolved> exportedSymbol(std::int64_t fileId, const std::string& name, int depth) const {
+    if (depth > kMaxDepth) return std::nullopt;
+    if (auto scope = g_.topLevel.find(fileId); scope != g_.topLevel.end()) {
+      if (name == "default") {
+        for (const auto& [symbolName, id] : scope->second) {
+          if (g_.nodes.at(id).exported == 2) return Resolved{id, false};
+        }
+      } else if (auto it = scope->second.find(name);
+                 it != scope->second.end() && g_.nodes.at(it->second).exported != 0) {
+        return Resolved{it->second, false};
+      }
+    }
+    const auto bindings = g_.bindings.find(fileId);
+    if (bindings == g_.bindings.end()) return std::nullopt;
+    for (const auto& b : bindings->second) {  // export { name } from "./x"  /  export * from "./x"
+      if (!b.reExport || (b.localName != name && b.localName != "*")) continue;
+      const auto target = module(fileId, b.specifier);
+      if (!target) continue;
+      const std::string& forwarded = b.localName == "*" ? name : b.importedName;
+      if (auto found = exportedSymbol(target->fileId, forwarded, depth + 1)) {
+        return Resolved{found->id, found->inferred || target->inferred};
+      }
+    }
+    return std::nullopt;
+  }
+
+  Lookup lookupInFile(std::int64_t fileId, const std::string& name) const {
+    if (auto bindings = g_.bindings.find(fileId); bindings != g_.bindings.end()) {
+      for (const auto& b : bindings->second) {
+        if (b.reExport || b.localName != name) continue;
+        const auto target = module(fileId, b.specifier);
+        if (!target) return {std::nullopt, true};
+        if (b.importedName == "*") return {Resolved{g_.fileNodes.at(target->fileId), target->inferred}, false};
+        auto found = exportedSymbol(target->fileId, b.importedName, 0);
+        if (found) found->inferred = found->inferred || target->inferred;
+        return {found, false};
+      }
+    }
+    if (auto scope = g_.topLevel.find(fileId); scope != g_.topLevel.end()) {
+      if (auto it = scope->second.find(name); it != scope->second.end()) return {Resolved{it->second, false}, false};
+    }
+    return {};
+  }
+
+  // Only candidate when exactly one symbol of an accepted kind has this name in the whole project.
+  std::optional<Resolved> uniqueByName(const std::string& name, std::initializer_list<std::string_view> kinds) const {
+    const auto it = g_.byName.find(name);
+    if (it == g_.byName.end()) return std::nullopt;
+    std::optional<Resolved> found;
+    for (const std::int64_t id : it->second) {
+      const std::string& kind = g_.nodes.at(id).kind;
+      bool accepted = false;
+      for (const auto k : kinds) accepted = accepted || kind == k;
+      if (!accepted) continue;
+      if (found) return std::nullopt;  // ambiguous: better no edge than a wrong one
+      found = Resolved{id, true};
+    }
+    return found;
+  }
+
+  // Method `name` of a class, looking up the classes it extends.
+  std::optional<Resolved> memberOf(std::int64_t classId, const std::string& name, bool inferred, int depth) const {
+    if (depth > kMaxDepth) return std::nullopt;
+    if (auto scope = g_.members.find(classId); scope != g_.members.end()) {
+      if (auto it = scope->second.find(name); it != scope->second.end()) return Resolved{it->second, inferred};
+    }
+    if (auto base = baseClass_.find(classId); base != baseClass_.end()) {
+      return memberOf(base->second.id, name, inferred || base->second.inferred, depth + 1);
+    }
+    return std::nullopt;
+  }
+
+  std::int64_t enclosingClass(std::int64_t nodeId) const {
+    for (int depth = 0; nodeId != 0 && depth < 32; ++depth) {
+      const NodeRow& n = g_.nodes.at(nodeId);
+      if (n.kind == "class") return nodeId;
+      nodeId = n.parentId;
+    }
+    return 0;
+  }
+
+  std::optional<Resolved> resolvePlain(const RefRow& r) const {
+    const Lookup local = lookupInFile(r.fileId, r.name);
+    if (local.symbol || local.external) return local.symbol;
+    if (r.kind == "new") return uniqueByName(r.name, {"class"});
+    if (r.kind == "extends") return uniqueByName(r.name, {"class", "interface"});
+    if (r.kind == "implements") return uniqueByName(r.name, {"interface", "class"});
+    if (r.kind == "render") return uniqueByName(r.name, {"function", "class"});
+    return uniqueByName(r.name, {"function", "class"});
+  }
+
+  std::optional<Resolved> resolveMember(const RefRow& r) const {
+    if (r.objectName == "this") {
+      const std::int64_t cls = enclosingClass(r.sourceId);
+      return cls ? memberOf(cls, r.name, false, 0) : std::nullopt;
+    }
+    if (r.objectName != "?") {
+      const Lookup object = lookupInFile(r.fileId, r.objectName);
+      if (object.external) return std::nullopt;  // lodash.map(), path.join()…
+      if (object.symbol) {
+        const NodeRow& target = g_.nodes.at(object.symbol->id);
+        if (target.kind == "file") {  // import * as lib: lib.add() is add() exported by that file
+          auto found = exportedSymbol(target.fileId, r.name, 0);
+          if (found) found->inferred = found->inferred || object.symbol->inferred;
+          return found;
+        }
+        if (target.kind == "class") return memberOf(object.symbol->id, r.name, object.symbol->inferred, 0);
+        if (auto inst = instanceOf_.find(object.symbol->id); inst != instanceOf_.end()) {
+          return memberOf(inst->second.id, r.name, true, 0);  // const s = new Service(); s.run()
+        }
+      }
+    }
+    if (kCommonMethodNames.count(r.name)) return std::nullopt;
+    return uniqueByName(r.name, {"method"});
+  }
+
+  void resolveRef(const RefRow& r) {
+    const auto target = r.objectName.empty() ? resolvePlain(r) : resolveMember(r);
+    if (!target) return;
+    const std::string kind = r.kind == "call"     ? "calls"
+                             : r.kind == "new"    ? "instantiates"
+                             : r.kind == "render" ? "renders"
+                                                  : r.kind;  // extends, implements
+    addEdge(edges_, r.sourceId, target->id, kind, target->inferred, r.line);
+    const std::string& sourceKind = g_.nodes.at(r.sourceId).kind;
+    if (r.kind == "extends" && sourceKind == "class") baseClass_.try_emplace(r.sourceId, *target);
+    if (r.kind == "new" && sourceKind == "variable") instanceOf_.try_emplace(r.sourceId, *target);
+  }
+};
+
+}  // namespace
+
+void resolveEdges(Database& db) {
+  GraphData data = loadGraphData(db);
+  const EdgeMap edges = Resolver(data).run();
+  db.exec("DELETE FROM edges WHERE kind <> 'contains'");
+  Statement insert = db.prepare(
+      "INSERT OR IGNORE INTO edges(source_id, target_id, kind, confidence, line) VALUES (?, ?, ?, ?, ?)");
+  for (const auto& [key, value] : edges) {
+    const auto& [source, target, kind] = key;
+    insert.bind(1, source).bind(2, target).bind(3, kind).bind(4, value.inferred ? "INFERRED" : "EXTRACTED")
+        .bind(5, static_cast<std::int64_t>(value.line)).run();
+  }
+}
+
+}  // namespace skelton

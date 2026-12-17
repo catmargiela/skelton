@@ -34,3 +34,11 @@ bool startsWith(std::string_view s, std::string_view prefix);
 bool endsWith(std::string_view s, std::string_view suffix);
 
 }  // namespace skelton
+
+namespace skelton {
+
+// Words of an identifier, lowercased, for search: "getUserById" -> "get user by id",
+// "HTTPServer_v2" -> "http server v2".
+std::string identifierTerms(std::string_view name);
+
+}  // namespace skelton

@@ -1,5 +1,6 @@
 // Entry point of skelton-indexer. Reads options, runs the command, prints JSON on stdout.
 #include <cstdio>
+#include <exception>
 #include <filesystem>
 #include <string>
 #include <vector>
@@ -8,6 +9,7 @@
 #include "extractor.h"
 #include "file_walker.h"
 #include "ignore_rules.h"
+#include "indexer.h"
 #include "text_utils.h"
 
 #ifdef _WIN32
@@ -79,8 +81,14 @@ int run(const std::vector<std::string>& args) {
     return 2;
   }
   if (options->command == "list") return runList(*options);
-  std::fprintf(stderr, "skelton-indexer: command not implemented yet: %s\n", options->command.c_str());
-  return 2;
+  try {
+    const auto summary = skelton::runIndex(*options);
+    std::printf("%s\n", skelton::summaryToJson(summary).c_str());
+    return 0;
+  } catch (const std::exception& e) {
+    std::fprintf(stderr, "skelton-indexer: %s\n", e.what());
+    return 1;
+  }
 }
 
 }  // namespace

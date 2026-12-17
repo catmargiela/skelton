@@ -1,0 +1,65 @@
+#include "resolver_data.h"
+
+namespace skelton::detail {
+
+GraphData loadGraphData(Database& db) {
+  GraphData g;
+  {
+    Statement q = db.prepare("SELECT id, path FROM files");
+    while (q.step()) g.filePaths[q.columnInt(0)] = q.columnText(1);
+  }
+  {
+    Statement q = db.prepare("SELECT id, file_id, COALESCE(parent_id, 0), kind, name, exported FROM nodes");
+    while (q.step()) {
+      const std::int64_t id = q.columnInt(0);
+      NodeRow n{q.columnInt(1), q.columnInt(2), q.columnText(3), q.columnText(4), static_cast<int>(q.columnInt(5))};
+      if (n.kind == "file") {
+        g.fileNodes[n.fileId] = id;
+      } else {
+        g.byName[n.name].push_back(id);
+      }
+      g.nodes.emplace(id, std::move(n));
+    }
+  }
+  // Second pass: scopes need to know the kind of each parent.
+  for (const auto& [id, n] : g.nodes) {
+    if (n.kind == "file" || n.parentId == 0) continue;
+    const auto parent = g.nodes.find(n.parentId);
+    if (parent == g.nodes.end()) continue;
+    if (parent->second.kind == "file") {
+      g.topLevel[n.fileId].try_emplace(n.name, id);
+    } else if (parent->second.kind == "class") {
+      g.members[n.parentId].try_emplace(n.name, id);
+    }
+  }
+  {
+    Statement q = db.prepare("SELECT file_id, local_name, imported_name, specifier, re_export FROM bindings");
+    while (q.step()) {
+      g.bindings[q.columnInt(0)].push_back({q.columnText(1), q.columnText(2), q.columnText(3), q.columnInt(4) != 0});
+    }
+  }
+  {
+    Statement q = db.prepare("SELECT file_id, source_id, kind, name, object_name, line FROM refs ORDER BY id");
+    while (q.step()) {
+      g.refs.push_back({q.columnInt(0), q.columnInt(1), q.columnText(2), q.columnText(3), q.columnText(4),
+                        static_cast<int>(q.columnInt(5))});
+    }
+  }
+  {
+    Statement q = db.prepare("SELECT file_id, specifier, line FROM file_imports ORDER BY id");
+    while (q.step()) g.imports.push_back({q.columnInt(0), q.columnText(1), static_cast<int>(q.columnInt(2))});
+  }
+  return g;
+}
+
+void addEdge(EdgeMap& edges, std::int64_t source, std::int64_t target, const std::string& kind, bool inferred,
+             int line) {
+  if (source == 0 || target == 0) return;
+  auto [it, inserted] = edges.try_emplace(EdgeKey{source, target, kind}, EdgeValue{inferred, line});
+  if (inserted) return;
+  // Keep the strongest evidence: one EXTRACTED sighting beats any number of guesses.
+  if (!inferred && it->second.inferred) it->second = EdgeValue{false, line};
+  if (it->second.inferred == inferred && line < it->second.line) it->second.line = line;
+}
+
+}  // namespace skelton::detail

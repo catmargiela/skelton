@@ -82,3 +82,31 @@ bool endsWith(std::string_view s, std::string_view suffix) {
 }
 
 }  // namespace skelton
+
+namespace skelton {
+
+std::string identifierTerms(std::string_view name) {
+  std::string out;
+  auto isUpper = [](char c) { return c >= 'A' && c <= 'Z'; };
+  auto isLower = [](char c) { return c >= 'a' && c <= 'z'; };
+  auto isDigit = [](char c) { return c >= '0' && c <= '9'; };
+  for (std::size_t i = 0; i < name.size(); ++i) {
+    const char c = name[i];
+    if (!isUpper(c) && !isLower(c) && !isDigit(c)) {  // _ - $ . and non-ASCII separate words
+      if (!out.empty() && out.back() != ' ') out.push_back(' ');
+      continue;
+    }
+    const char prev = i > 0 ? name[i - 1] : '\0';
+    const char next = i + 1 < name.size() ? name[i + 1] : '\0';
+    // New word: aB, 1a after letters, or the last capital of an acronym followed by lowercase (HTTPServer).
+    const bool boundary = (isUpper(c) && (isLower(prev) || isDigit(prev))) ||
+                          (isUpper(c) && isUpper(prev) && isLower(next)) ||
+                          (isDigit(c) && (isLower(prev) || isUpper(prev)));
+    if (boundary && !out.empty() && out.back() != ' ') out.push_back(' ');
+    out.push_back(isUpper(c) ? static_cast<char>(c - 'A' + 'a') : c);
+  }
+  while (!out.empty() && out.back() == ' ') out.pop_back();
+  return out;
+}
+
+}  // namespace skelton

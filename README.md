@@ -9,9 +9,9 @@ appelle qui. Ce plan sert à deux choses :
 
 Tout se passe sur ton ordinateur : aucune IA, aucun envoi sur Internet, aucun coût.
 
-> État actuel : **étape 4 sur 10**. L'analyse des projets TypeScript / JavaScript fonctionne
-> (`index`, `status`) et Claude Code peut interroger le plan (`connect`). Le reste arrive étape
-> par étape.
+> État actuel : **étape 5a sur 10**. L'analyse des projets TypeScript / JavaScript fonctionne
+> (`index`, `status`), Claude Code peut interroger le plan (`connect`) et tu peux le voir dans
+> ton navigateur (`ui`). Le reste arrive étape par étape.
 
 ## Ce qu'il faut sur ton ordinateur
 
@@ -32,9 +32,11 @@ Dans un terminal, dans le dossier de skelton :
 ```
 npm install
 npm run build:indexer
+npm run build:web
 ```
 
 La deuxième commande télécharge et compile l'analyseur (quelques minutes la première fois).
+La troisième prépare l'application web.
 
 ## Utiliser
 
@@ -68,6 +70,20 @@ Confiance des liens : 23 EXTRAITS, 1 DÉDUIT
 Base de données : 108 Ko
 Changements depuis : aucun, l'index est à jour
 ```
+
+### Voir le plan dans ton navigateur
+
+```
+npm run skelton -- ui C:\chemin\vers\ton\projet
+```
+
+Ton navigateur s'ouvre sur la carte du projet : un point par fichier (plus il est gros, plus
+le fichier déclare de choses), une couleur par dossier, un trait quand un fichier en importe un
+autre. Clique sur un point, ou tape **Ctrl+K** pour chercher une fonction, une classe ou un
+fichier : le panneau de droite montre ce qu'il contient, qui l'utilise et ce qu'il utilise.
+Clique sur un dossier à gauche pour le masquer. Laisse le terminal ouvert ; **Ctrl+C** arrête.
+
+Tout reste sur ton ordinateur : la page n'est accessible que depuis ta machine.
 
 ### Brancher skelton sur Claude Code
 
@@ -138,7 +154,10 @@ les fichiers `.d.ts` et `.min.js`, et tout ce que liste le `.gitignore` du proje
 
 - `indexer/` : l'analyseur en C++ (tree-sitter + SQLite). `skelton-indexer extract <fichier>`
   montre ce qu'il trouve dans un fichier.
-- `src/cli/` : la commande `skelton` ; `src/mcp/` : le serveur MCP et ses outils.
+- `src/cli/` : la commande `skelton` ; `src/mcp/` : le serveur MCP et ses outils ;
+  `src/server/` : le serveur local de l'application web.
+- `web/` : l'application web (React, Tailwind, Sigma.js). Pour la modifier en direct :
+  `npm run skelton -- ui <projet> --no-open` dans un terminal, `npm run dev:web` dans un autre.
 - `npm test` lance les tests, `npm run typecheck` vérifie les types.
 - La compilation et les tests tournent automatiquement sur Windows, macOS et Linux à chaque
   envoi sur GitHub (`.github/workflows/ci.yml`).

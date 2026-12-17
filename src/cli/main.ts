@@ -11,8 +11,9 @@ import { ensureGitignored, type GitignoreResult } from "../core/gitignore.ts";
 import { runIndexer } from "../core/indexer.ts";
 import { projectPaths } from "../core/paths.ts";
 import { tryRememberProject } from "../core/project-registry.ts";
-import { getStatus } from "../core/status.ts";
+import { filesWithSyntaxErrors, getStatus } from "../core/status.ts";
 import { formatIndexSummary, formatStatus } from "./format.ts";
+import { progressLine } from "./progress-bar.ts";
 import { connectCommand, disconnectCommand, mcpCommand, type Scope } from "./mcp-commands.ts";
 import { parsePort, uiCommand } from "./ui-command.ts";
 
@@ -70,10 +71,17 @@ function parseThreads(value: string | undefined): number | undefined {
 
 async function indexCommand(rootArg: string | undefined, values: Values): Promise<void> {
   const root = projectRoot(rootArg);
-  const summary = await runIndexer(root, {
-    excludeTests: values["exclude-tests"] ?? false,
-    threads: parseThreads(values.threads),
-  });
+  const line = values.json ? null : progressLine();
+  let summary;
+  try {
+    summary = await runIndexer(root, {
+      excludeTests: values["exclude-tests"] ?? false,
+      threads: parseThreads(values.threads),
+      onProgress: line?.update,
+    });
+  } finally {
+    line?.clear();
+  }
   const listProblem = tryRememberProject(root);
   if (listProblem) console.error(`Attention : ${listProblem}.`);
   // The index is built at this point: a .gitignore problem must not hide that.
@@ -89,7 +97,7 @@ async function indexCommand(rootArg: string | undefined, values: Values): Promis
     console.log(JSON.stringify({ ...summary, gitignore }));
     return;
   }
-  console.log(formatIndexSummary(summary));
+  console.log(formatIndexSummary(summary, summary.filesWithErrors ? filesWithSyntaxErrors(summary.dbPath) : []));
   if (gitignore === "added") console.log("« .skelton/ » ajouté au .gitignore du projet.");
   if (gitignore === "failed") console.warn(`Attention : .gitignore non mis à jour (${gitignoreError}).`);
 }

@@ -2,6 +2,8 @@
 
 #include <algorithm>
 #include <atomic>
+#include <cstdio>
+#include <mutex>
 #include <chrono>
 #include <filesystem>
 #include <thread>
@@ -58,12 +60,35 @@ struct ThreadPool {
   }
 };
 
-void runJobs(std::vector<Job>& jobs, unsigned requestedThreads) {
+// Progress lines for the caller (one line each, on stderr so stdout stays the JSON summary).
+// Phases: scan (files found), parse (files read), save, links. Thread-safe, throttled.
+class Progress {
+ public:
+  explicit Progress(bool enabled) : enabled_(enabled) {}
+  void report(const char* phase, std::size_t done, std::size_t total) {
+    if (!enabled_) return;
+    std::lock_guard<std::mutex> lock(mutex_);
+    std::fprintf(stderr, "progress %s %zu %zu\n", phase, done, total);
+    std::fflush(stderr);
+  }
+  // During parsing: about every 1 % of the files, so a big project does not flood the pipe.
+  void parsed(std::size_t done, std::size_t total) {
+    const std::size_t step = std::max<std::size_t>(1, total / 100);
+    if (done % step == 0 || done == total) report("parse", done, total);
+  }
+
+ private:
+  bool enabled_;
+  std::mutex mutex_;
+};
+
+void runJobs(std::vector<Job>& jobs, unsigned requestedThreads, Progress& progress) {
   if (jobs.empty()) return;
   unsigned threads = requestedThreads ? requestedThreads : std::max(1u, std::thread::hardware_concurrency());
   threads = std::min<unsigned>(threads, static_cast<unsigned>(jobs.size()));
   std::atomic<std::size_t> next{0};
-  auto worker = [&jobs, &next] {
+  std::atomic<std::size_t> done{0};
+  auto worker = [&jobs, &next, &done, &progress] {
     Extractor extractor;  // tree-sitter parsers are not shared between threads
     for (std::size_t i = next++; i < jobs.size(); i = next++) {
       try {
@@ -71,6 +96,7 @@ void runJobs(std::vector<Job>& jobs, unsigned requestedThreads) {
       } catch (...) {  // e.g. out of memory on one huge file: skip it, keep the others
         jobs[i].outcome = Outcome::Unreadable;
       }
+      progress.parsed(++done, jobs.size());
     }
   };
   ThreadPool pool;
@@ -165,6 +191,8 @@ IndexSummary runIndex(const Options& options) {
   db.ensureSchema();
   const auto files = walkProject(root, IgnoreRules::load(root, options.excludeTests));
   summary.filesScanned = static_cast<std::int64_t>(files.size());
+  Progress progress(options.progress);
+  progress.report("scan", files.size(), files.size());
 
   // Read the stored state inside the write transaction: a second indexer cannot interleave.
   Transaction tx(db);
@@ -173,10 +201,14 @@ IndexSummary runIndex(const Options& options) {
   // A newer extractor finds different things in the same files: re-read them all once.
   const bool reparseAll = readMeta(db, "extractor_version") != std::to_string(kExtractorVersion);
   std::vector<Job> jobs = planJobs(files, stored, present, reparseAll, summary);
-  runJobs(jobs, options.threads);
+  runJobs(jobs, options.threads, progress);
   const std::int64_t now = unixNow();
+  progress.report("save", 0, 1);
   // Links only change when files do: skip the project-wide pass on a no-op run.
-  if (applyJobs(db, jobs, stored, present, now, summary)) resolveEdges(db);
+  if (applyJobs(db, jobs, stored, present, now, summary)) {
+    progress.report("links", 0, 1);
+    resolveEdges(db);
+  }
   writeMeta(db, toUtf8(root), options.excludeTests, now);
   tx.commit();
 

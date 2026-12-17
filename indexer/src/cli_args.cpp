@@ -16,7 +16,8 @@ const char* usageText() {
          "Options:\n"
          "  --db <path>       Database file (default: <root>/.skelton/graph.db)\n"
          "  --exclude-tests   Skip test files and test folders\n"
-         "  --threads <n>     Parser threads (default: one per CPU core)\n";
+         "  --threads <n>     Parser threads (default: one per CPU core)\n"
+         "  --progress        Report progress on stderr: progress <phase> <done> <total>\n";
 }
 
 std::optional<Options> parseArgs(const std::vector<std::string>& args, std::string& error) {
@@ -38,7 +39,9 @@ std::optional<Options> parseArgs(const std::vector<std::string>& args, std::stri
   for (std::size_t i = 1; i < args.size(); ++i) {
     const std::string& arg = args[i];
     const bool hasValue = i + 1 < args.size();
-    if (arg == "--exclude-tests") {
+    if (arg == "--progress") {
+      options.progress = true;
+    } else if (arg == "--exclude-tests") {
       options.excludeTests = true;
     } else if (arg == "--db") {
       if (!hasValue) { error = "--db needs a path"; return std::nullopt; }

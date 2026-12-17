@@ -74,18 +74,46 @@ export function formatChanges(changes: PendingChanges): string {
   return parts.length === 0 ? "aucun, l'index est à jour" : `${parts.join(", ")} → lance « skelton index »`;
 }
 
-export function formatIndexSummary(summary: IndexSummary): string {
-  const lines = [
-    `Indexation terminée en ${number.format(summary.durationMs)} ms.`,
-    `Fichiers : ${number.format(summary.filesScanned)} trouvés, ${number.format(summary.filesIndexed)} analysés, ` +
-      `${number.format(summary.filesUnchanged)} inchangés, ${number.format(summary.filesRemoved)} retirés.`,
-    `Graphe : ${number.format(summary.nodes)} éléments et ${number.format(summary.edges)} liens au total (fichiers compris).`,
-  ];
+/** 850 -> "850 ms", 12 345 -> "12,3 s". */
+export function formatDuration(ms: number): string {
+  if (ms < 1000) return `${number.format(ms)} ms`;
+  return `${new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 1 }).format(ms / 1000)} s`;
+}
+
+/**
+ * The end of an analysis: what changed first, then the size of the map, then what to look at.
+ * `errorFiles`: a few of the files with syntax errors, to name them.
+ */
+export function formatIndexSummary(summary: IndexSummary, errorFiles: readonly string[] = []): string {
+  const changed = summary.filesIndexed + summary.filesRemoved;
+  const lines =
+    changed === 0
+      ? [`✓ Rien n'a changé depuis la dernière analyse (${plural(summary.filesScanned, "fichier", "fichiers")}).`]
+      : [
+          `✓ Analyse terminée en ${formatDuration(summary.durationMs)}.`,
+          `  ${plural(summary.filesScanned, "fichier", "fichiers")} : ${[
+            plural(summary.filesIndexed, "lu", "lus"),
+            summary.filesUnchanged ? plural(summary.filesUnchanged, "inchangé", "inchangés") : "",
+            summary.filesRemoved ? plural(summary.filesRemoved, "retiré", "retirés") : "",
+          ]
+            .filter(Boolean)
+            .join(", ")}.`,
+        ];
+  lines.push(
+    `  Le plan contient ${plural(summary.nodes, "élément", "éléments")} et ${plural(summary.edges, "lien", "liens")}.`,
+  );
   if (summary.filesSkipped > 0) {
-    lines.push(`Ignorés : ${plural(summary.filesSkipped, "fichier illisible ou trop gros", "fichiers illisibles ou trop gros")}.`);
+    lines.push(`  ${plural(summary.filesSkipped, "fichier ignoré (illisible ou trop gros)", "fichiers ignorés (illisibles ou trop gros)")}.`);
   }
   if (summary.filesWithErrors > 0) {
-    lines.push(`Attention : ${plural(summary.filesWithErrors, "fichier contient", "fichiers contiennent")} des erreurs de syntaxe (indexés quand même).`);
+    const one = summary.filesWithErrors === 1;
+    lines.push(
+      `! ${plural(summary.filesWithErrors, "fichier contient", "fichiers contiennent")} des erreurs de syntaxe ; ` +
+        `${one ? "il est analysé" : "ils sont analysés"} quand même, en sautant les passages illisibles :`,
+    );
+    for (const file of errorFiles) lines.push(`    ${file}`);
+    const rest = summary.filesWithErrors - errorFiles.length;
+    if (rest > 0) lines.push(`    … et ${plural(rest, "autre", "autres")}`);
   }
   return lines.join("\n");
 }

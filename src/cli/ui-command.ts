@@ -8,6 +8,7 @@ import path from "node:path";
 import { SkeltonError } from "../core/errors.ts";
 import { ensureGitignored } from "../core/gitignore.ts";
 import { runIndexer } from "../core/indexer.ts";
+import { progressLine } from "./progress-bar.ts";
 import { tryRememberProject } from "../core/project-registry.ts";
 import { startAppServer } from "../server/http-server.ts";
 
@@ -39,7 +40,12 @@ export async function uiCommand(root: string, port: number, open: boolean): Prom
     throw new SkeltonError("L'application web n'est pas encore construite. Lance d'abord : npm run build:web");
   }
   console.log("Mise à jour du plan du projet…");
-  await runIndexer(root);
+  const line = progressLine();
+  try {
+    await runIndexer(root, { onProgress: line?.update });
+  } finally {
+    line?.clear();
+  }
   const listProblem = tryRememberProject(root);
   if (listProblem) console.log(`Attention : ${listProblem}.`);
   try {

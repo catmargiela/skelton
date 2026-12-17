@@ -2,7 +2,7 @@
  * Runs the C++ indexer (skelton-indexer) and reads its JSON summary.
  * The TypeScript side never parses code itself: it only talks to this program and to the database.
  */
-import { execFile } from "node:child_process";
+import { execFile, spawn } from "node:child_process";
 import { promisify } from "node:util";
 
 import { SkeltonError } from "./errors.ts";
@@ -10,9 +10,28 @@ import { indexerBinaryPath } from "./paths.ts";
 
 const execFileAsync = promisify(execFile);
 
+export type IndexPhase = "scan" | "parse" | "save" | "links";
+
+export interface IndexProgress {
+  phase: IndexPhase;
+  done: number;
+  total: number;
+}
+
 export interface IndexOptions {
   excludeTests?: boolean;
   threads?: number;
+  /** Called as the indexer advances (files found, files read, saving, links). */
+  onProgress?: (progress: IndexProgress) => void;
+}
+
+const PHASES: ReadonlySet<string> = new Set(["scan", "parse", "save", "links"]);
+
+/** "progress parse 12 835" -> { phase, done, total }; anything else -> null. */
+export function parseProgressLine(line: string): IndexProgress | null {
+  const match = /^progress (\w+) (\d+) (\d+)$/.exec(line.trim());
+  if (!match || !PHASES.has(match[1] ?? "")) return null;
+  return { phase: match[1] as IndexPhase, done: Number(match[2]), total: Number(match[3]) };
 }
 
 export interface IndexSummary {
@@ -88,7 +107,42 @@ export async function runIndexer(root: string, options: IndexOptions = {}): Prom
   const args = ["index", root];
   if (options.excludeTests) args.push("--exclude-tests");
   if (options.threads) args.push("--threads", String(options.threads));
-  return parseSummary(await runBinary(args));
+  if (!options.onProgress) return parseSummary(await runBinary(args));
+  args.push("--progress");
+  return parseSummary(await runWithProgress(args, options.onProgress));
+}
+
+/** Like runBinary, but reads the indexer's progress lines from stderr as they come. */
+function runWithProgress(args: string[], onProgress: (progress: IndexProgress) => void): Promise<string> {
+  return new Promise((resolve, reject) => {
+    let child;
+    try {
+      child = spawn(indexerBinaryPath(), args, { windowsHide: true });
+    } catch (error) {
+      reject(error);
+      return;
+    }
+    const stdout: Buffer[] = [];
+    const errors: string[] = [];
+    let pending = "";
+    child.stdout.on("data", (chunk: Buffer) => stdout.push(chunk));
+    child.stderr.setEncoding("utf8");
+    child.stderr.on("data", (chunk: string) => {
+      const lines = (pending + chunk).split(/\r?\n/);
+      pending = lines.pop() ?? "";
+      for (const line of lines) {
+        const progress = parseProgressLine(line);
+        if (progress) onProgress(progress);
+        else if (line.trim()) errors.push(line);
+      }
+    });
+    child.on("error", (error) => reject(new SkeltonError(`L'indexeur n'a pas pu démarrer : ${error.message}`)));
+    child.on("close", (code) => {
+      if (pending.trim() && !parseProgressLine(pending)) errors.push(pending);
+      if (code === 0) resolve(Buffer.concat(stdout).toString("utf8"));
+      else reject(new SkeltonError(`L'indexeur a échoué : ${errors.join("\n").trim() || `code ${code}`}`));
+    });
+  });
 }
 
 /** Files the indexer would index, with the same ignore rules (relative paths, '/' separators). */

@@ -70,6 +70,19 @@ async function findChanges(root: string, files: FileRow[], excludeTests: boolean
   return changes;
 }
 
+/** The first files with syntax errors (they are indexed anyway), to name them to the user. */
+export function filesWithSyntaxErrors(dbPath: string, limit = 5): string[] {
+  const db = openGraph(dbPath);
+  try {
+    return db
+      .prepare("SELECT path FROM files WHERE has_errors = 1 ORDER BY path LIMIT ?")
+      .all(limit)
+      .map((row) => String(row["path"]));
+  } finally {
+    db.close();
+  }
+}
+
 export async function getStatus(rootArg: string): Promise<ProjectStatus> {
   const { root, dbPath } = projectPaths(rootArg);
   if (!existsSync(dbPath)) return { indexed: false, root };

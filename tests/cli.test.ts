@@ -20,7 +20,8 @@ describe("skelton CLI", () => {
     const root = copyFixture("ts-basic");
     mkdirSync(path.join(root, ".git"));
     const indexOutput = skelton("index", root);
-    assert.match(indexOutput, /Indexation terminée/);
+    assert.match(indexOutput, /Analyse terminée/);
+    assert.match(indexOutput, /erreurs de syntaxe[^]*src\/broken\.ts/);
     assert.match(indexOutput, /« \.skelton\/ » ajouté au \.gitignore/);
     assert.match(readFileSync(path.join(root, ".gitignore"), "utf8"), /^\.skelton\/$/m);
 

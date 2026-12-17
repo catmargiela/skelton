@@ -13,6 +13,7 @@ struct Options {
   std::string dbPath;       // default: <root>/.skelton/graph.db
   bool excludeTests = false;
   unsigned threads = 0;     // 0 = one per CPU core
+  bool progress = false;    // report progress on stderr ("progress <phase> <done> <total>")
 };
 
 // Parses UTF-8 arguments (without the program name). On error, fills `error` and returns nothing.

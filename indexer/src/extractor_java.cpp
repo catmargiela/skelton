@@ -22,18 +22,18 @@ std::string javaTypeName(TSNode type, std::string_view source) {
   if (kind == "type_identifier" || kind == "identifier") return std::string(nodeText(type, source));
   if (kind == "scoped_type_identifier") {
     for (uint32_t i = namedCount(type); i-- > 0;) {
-      const TSNode child = ts_node_named_child(type, i);
+      const TSNode child = namedChild(type, i);
       if (nodeType(child) == "type_identifier") return std::string(nodeText(child, source));
     }
     return {};
   }
-  if (kind == "generic_type" || kind == "array_type") return javaTypeName(ts_node_named_child(type, 0), source);
+  if (kind == "generic_type" || kind == "array_type") return javaTypeName(namedChild(type, 0), source);
   return {};
 }
 
 bool isPublic(TSNode declaration, std::string_view source) {
   for (uint32_t i = 0; i < namedCount(declaration); ++i) {
-    const TSNode child = ts_node_named_child(declaration, i);
+    const TSNode child = namedChild(declaration, i);
     if (nodeType(child) != "modifiers") continue;
     const std::string_view text = nodeText(child, source);
     return text.find("public") != std::string_view::npos;
@@ -48,10 +48,10 @@ class JavaWalker {
   void run(TSNode root) {
     int parent = 0;
     for (uint32_t i = 0; i < namedCount(root); ++i) {
-      const TSNode n = ts_node_named_child(root, i);
+      const TSNode n = namedChild(root, i);
       const std::string_view type = nodeType(n);
       if (type == "package_declaration") {
-        const TSNode name = ts_node_named_child(n, namedCount(n) - 1);
+        const TSNode name = namedChild(n, namedCount(n) - 1);
         parent = namespace_ = addSymbol(out_, 0, "namespace", nodeText(name, src_), n, collapseWhitespace(nodeText(n, src_)), "",
                            Exported::Named);
         out_.symbols.back().endLine = out_.symbols[0].endLine;  // the package spans the file
@@ -83,7 +83,7 @@ class JavaWalker {
       return;
     }
     for (uint32_t i = 0; i < namedCount(n); ++i) {
-      const TSNode d = ts_node_named_child(n, i);
+      const TSNode d = namedChild(n, i);
       if (nodeType(d) == "variable_declarator") types_.back()[std::string(nodeText(field(d, "name"), src_))] = typeName;
     }
   }
@@ -109,14 +109,14 @@ class JavaWalker {
                                 parent == namespace_ ? std::string(name) : std::string());
     heritage(n, index);
     types_.emplace_back();  // the fields of this class
-    for (uint32_t i = 0; i < namedCount(body); ++i) declare(ts_node_named_child(body, i));
+    for (uint32_t i = 0; i < namedCount(body); ++i) declare(namedChild(body, i));
     members(body, index);
     types_.pop_back();
   }
 
   void heritage(TSNode n, int index) {
     for (uint32_t i = 0; i < namedCount(n); ++i) {
-      const TSNode child = ts_node_named_child(n, i);
+      const TSNode child = namedChild(n, i);
       const std::string_view type = nodeType(child);
       const char* kind = type == "superclass"                                         ? "extends"
                          : type == "super_interfaces"                                 ? "implements"
@@ -125,9 +125,9 @@ class JavaWalker {
       if (!kind) continue;
       std::vector<TSNode> types;
       for (uint32_t j = 0; j < namedCount(child); ++j) {
-        const TSNode t = ts_node_named_child(child, j);
+        const TSNode t = namedChild(child, j);
         if (nodeType(t) == "type_list") {
-          for (uint32_t k = 0; k < namedCount(t); ++k) types.push_back(ts_node_named_child(t, k));
+          for (uint32_t k = 0; k < namedCount(t); ++k) types.push_back(namedChild(t, k));
         } else {
           types.push_back(t);
         }
@@ -141,7 +141,7 @@ class JavaWalker {
 
   void members(TSNode body, int classIndex) {
     for (uint32_t i = 0; i < namedCount(body); ++i) {
-      const TSNode n = ts_node_named_child(body, i);
+      const TSNode n = namedChild(body, i);
       const std::string_view type = nodeType(n);
       if (type == "method_declaration" || type == "constructor_declaration" ||
           type == "compact_constructor_declaration") {
@@ -150,7 +150,7 @@ class JavaWalker {
                                     headerOf(n, methodBody, src_), commentsAbove(n, src_), Exported::No);
         types_.emplace_back();
         const TSNode params = field(n, "parameters");
-        for (uint32_t j = 0; j < namedCount(params); ++j) declare(ts_node_named_child(params, j));
+        for (uint32_t j = 0; j < namedCount(params); ++j) declare(namedChild(params, j));
         walkBody(methodBody, index);
         types_.pop_back();
       } else if (type == "enum_body_declarations") {
@@ -169,7 +169,7 @@ class JavaWalker {
     bool wildcard = false;
     std::string path;
     for (uint32_t i = 0; i < namedCount(n); ++i) {
-      const TSNode child = ts_node_named_child(n, i);
+      const TSNode child = namedChild(n, i);
       if (nodeType(child) == "asterisk") wildcard = true;
       if (nodeType(child) == "scoped_identifier" || nodeType(child) == "identifier") path = std::string(nodeText(child, src_));
     }
@@ -206,7 +206,7 @@ class JavaWalker {
         if (!name.empty()) out_.refs.push_back({source, "new", name, "", startLine(n)});
       }
       if (type == "line_comment" || type == "block_comment") continue;
-      for (uint32_t i = namedCount(n); i-- > 0;) stack.push_back(ts_node_named_child(n, i));
+      for (uint32_t i = namedCount(n); i-- > 0;) stack.push_back(namedChild(n, i));
     }
   }
 

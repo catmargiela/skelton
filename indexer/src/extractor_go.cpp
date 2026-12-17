@@ -21,7 +21,7 @@ Exported exportedIf(std::string_view name) { return startsUppercase(name) ? Expo
 std::string typeName(TSNode type, std::string_view source, std::string* package = nullptr) {
   const std::string_view kind = nodeType(type);
   if (kind == "type_identifier") return std::string(nodeText(type, source));
-  if (kind == "pointer_type") return typeName(ts_node_named_child(type, 0), source, package);
+  if (kind == "pointer_type") return typeName(namedChild(type, 0), source, package);
   if (kind == "generic_type") return typeName(field(type, "type"), source, package);
   if (kind == "qualified_type") {
     if (package) *package = std::string(nodeText(field(type, "package"), source));
@@ -61,7 +61,7 @@ class GoWalker {
   GoWalker(std::string_view source, FileExtract& out) : src_(source), out_(out) {}
 
   void run(TSNode root) {
-    for (uint32_t i = 0; i < namedCount(root); ++i) topLevel(ts_node_named_child(root, i));
+    for (uint32_t i = 0; i < namedCount(root); ++i) topLevel(namedChild(root, i));
   }
 
  private:
@@ -80,7 +80,7 @@ class GoWalker {
     } else if (type == "method_declaration") {
       method(n);
     } else if (type == "type_declaration") {
-      for (uint32_t i = 0; i < namedCount(n); ++i) typeSpec(ts_node_named_child(n, i), n);
+      for (uint32_t i = 0; i < namedCount(n); ++i) typeSpec(namedChild(n, i), n);
     } else if (type == "var_declaration" || type == "const_declaration") {
       variables(n);
     } else if (type == "import_declaration") {
@@ -90,7 +90,7 @@ class GoWalker {
 
   void method(TSNode n) {
     const TSNode receiverList = field(n, "receiver");
-    TSNode receiver = namedCount(receiverList) > 0 ? ts_node_named_child(receiverList, 0) : TSNode{};
+    TSNode receiver = namedCount(receiverList) > 0 ? namedChild(receiverList, 0) : TSNode{};
     const std::string owner = ts_node_is_null(receiver) ? "" : typeName(field(receiver, "type"), src_);
     const std::string_view name = nodeText(field(n, "name"), src_);
     const TSNode body = field(n, "body");
@@ -124,7 +124,7 @@ class GoWalker {
       stack.pop_back();
       if (nodeType(n) == itemType) {
         const bool isEmbedding = itemType == "type_elem" || ts_node_is_null(field(n, "name"));
-        const TSNode target = itemType == "type_elem" ? ts_node_named_child(n, 0) : field(n, "type");
+        const TSNode target = itemType == "type_elem" ? namedChild(n, 0) : field(n, "type");
         std::string package;
         const std::string name = isEmbedding ? typeName(target, src_, &package) : "";
         if (!name.empty()) {
@@ -138,7 +138,7 @@ class GoWalker {
         }
         continue;
       }
-      for (uint32_t i = namedCount(n); i-- > 0;) stack.push_back(ts_node_named_child(n, i));
+      for (uint32_t i = namedCount(n); i-- > 0;) stack.push_back(namedChild(n, i));
     }
   }
 
@@ -150,7 +150,7 @@ class GoWalker {
       if (nodeType(n) == "var_spec" || nodeType(n) == "const_spec") {
         const TSNode anchor = namedCount(declaration) == 1 ? declaration : n;
         for (uint32_t i = 0; i < namedCount(n); ++i) {
-          const TSNode child = ts_node_named_child(n, i);
+          const TSNode child = namedChild(n, i);
           if (nodeType(child) != "identifier" || nodeText(child, src_) == "_") continue;
           const std::string_view name = nodeText(child, src_);
           const int index = addSymbol(out_, 0, "variable", name, n, headerOf(n, field(n, "value"), src_),
@@ -159,7 +159,7 @@ class GoWalker {
         }
         continue;
       }
-      for (uint32_t i = namedCount(n); i-- > 0;) stack.push_back(ts_node_named_child(n, i));
+      for (uint32_t i = namedCount(n); i-- > 0;) stack.push_back(namedChild(n, i));
     }
   }
 
@@ -169,7 +169,7 @@ class GoWalker {
       const TSNode n = stack.back();
       stack.pop_back();
       if (nodeType(n) != "import_spec") {
-        for (uint32_t i = namedCount(n); i-- > 0;) stack.push_back(ts_node_named_child(n, i));
+        for (uint32_t i = namedCount(n); i-- > 0;) stack.push_back(namedChild(n, i));
         continue;
       }
       const std::string path = unquote(nodeText(field(n, "path"), src_));
@@ -195,7 +195,7 @@ class GoWalker {
       if (type == "call_expression") call(n, source);
       if (type == "composite_literal") literal(n, source);
       if (type == "comment") continue;
-      for (uint32_t i = namedCount(n); i-- > 0;) stack.push_back(ts_node_named_child(n, i));
+      for (uint32_t i = namedCount(n); i-- > 0;) stack.push_back(namedChild(n, i));
     }
   }
 

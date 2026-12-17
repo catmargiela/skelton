@@ -55,7 +55,10 @@ std::string commentsAbove(TSNode decl, std::string_view source) {
   std::vector<std::string_view> parts;
   bool xmlDoc = false;  // C# /// <summary>…</summary>
   int expected = startLine(decl) - 1;
-  for (TSNode prev = ts_node_prev_named_sibling(decl);; prev = ts_node_prev_named_sibling(prev)) {
+  TSNode first = ts_node_prev_named_sibling(decl);
+  // Ruby: a class first in a module body; its comment is the body's previous sibling.
+  if (ts_node_is_null(first) && !ts_node_is_null(ts_node_parent(decl))) first = ts_node_prev_named_sibling(ts_node_parent(decl));
+  for (TSNode prev = first;; prev = ts_node_prev_named_sibling(prev)) {
     // Some grammars (Kotlin) put a comment written after the imports inside the import list.
     for (int depth = 0; depth < 3 && parts.empty() && !isComment(nodeType(prev)) && namedCount(prev) > 0; ++depth) {
       const TSNode last = ts_node_named_child(prev, namedCount(prev) - 1);

@@ -19,6 +19,8 @@ const TSLanguage* tree_sitter_rust();
 const TSLanguage* tree_sitter_java();
 const TSLanguage* tree_sitter_c_sharp();
 const TSLanguage* tree_sitter_kotlin();
+const TSLanguage* tree_sitter_php();
+const TSLanguage* tree_sitter_ruby();
 }
 
 namespace skelton {
@@ -277,6 +279,8 @@ FileExtract Extractor::extract(std::string_view relPath, std::string_view langua
                            : language == "java"       ? tree_sitter_java()
                            : language == "csharp"     ? tree_sitter_c_sharp()
                            : language == "kotlin"     ? tree_sitter_kotlin()
+                           : language == "php"        ? tree_sitter_php()
+                           : language == "ruby"       ? tree_sitter_ruby()
                                                       : tree_sitter_javascript();
   ts_parser_set_language(impl_->parser, lang);
   TSTree* tree = ts_parser_parse_string(impl_->parser, nullptr, source.data(), static_cast<uint32_t>(source.size()));
@@ -299,6 +303,10 @@ FileExtract Extractor::extract(std::string_view relPath, std::string_view langua
     extractCSharp(root, source, out);
   } else if (language == "kotlin") {
     extractKotlin(root, source, out);
+  } else if (language == "php") {
+    extractPhp(root, source, out);
+  } else if (language == "ruby") {
+    extractRuby(root, source, out);
   } else {
     WalkContext ctx{source, out, {}, {}};
     Walker(ctx).run(root);

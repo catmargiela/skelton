@@ -52,6 +52,14 @@ FetchContent_Declare(ts_kotlin
   GIT_REPOSITORY https://github.com/fwcd/tree-sitter-kotlin.git
   GIT_TAG 0.3.8 GIT_SHALLOW TRUE
   SOURCE_SUBDIR skelton-sources-only)
+FetchContent_Declare(ts_php
+  GIT_REPOSITORY https://github.com/tree-sitter/tree-sitter-php.git
+  GIT_TAG v0.25.2 GIT_SHALLOW TRUE
+  SOURCE_SUBDIR skelton-sources-only)
+FetchContent_Declare(ts_ruby
+  GIT_REPOSITORY https://github.com/tree-sitter/tree-sitter-ruby.git
+  GIT_TAG v0.23.1 GIT_SHALLOW TRUE
+  SOURCE_SUBDIR skelton-sources-only)
 FetchContent_Declare(sqlite
   URL https://www.sqlite.org/2026/sqlite-amalgamation-3550000.zip
   URL_HASH SHA3_256=d1ae05ff834bde94ce8d795034d3727ea12fae09711b96703539ba580b824214
@@ -59,7 +67,7 @@ FetchContent_Declare(sqlite
 
 # SOURCE_SUBDIR points to a folder that does not exist: FetchContent then only downloads
 # the sources, and we compile them ourselves below instead of using their own build files.
-FetchContent_MakeAvailable(tree_sitter ts_typescript ts_javascript ts_python ts_go ts_rust ts_java ts_csharp ts_kotlin sqlite)
+FetchContent_MakeAvailable(tree_sitter ts_typescript ts_javascript ts_python ts_go ts_rust ts_java ts_csharp ts_kotlin ts_php ts_ruby sqlite)
 
 # --- Third-party C libraries -------------------------------------------------
 add_library(tree_sitter_core STATIC ${tree_sitter_SOURCE_DIR}/lib/src/lib.c)
@@ -83,7 +91,11 @@ add_library(grammars STATIC
   ${ts_csharp_SOURCE_DIR}/src/parser.c
   ${ts_csharp_SOURCE_DIR}/src/scanner.c
   ${ts_kotlin_SOURCE_DIR}/src/parser.c
-  ${ts_kotlin_SOURCE_DIR}/src/scanner.c)
+  ${ts_kotlin_SOURCE_DIR}/src/scanner.c
+  ${ts_php_SOURCE_DIR}/php/src/parser.c
+  ${ts_php_SOURCE_DIR}/php/src/scanner.c
+  ${ts_ruby_SOURCE_DIR}/src/parser.c
+  ${ts_ruby_SOURCE_DIR}/src/scanner.c)
 # Each grammar includes "tree_sitter/parser.h" from its own src/ folder.
 set_source_files_properties(
   ${ts_typescript_SOURCE_DIR}/typescript/src/parser.c ${ts_typescript_SOURCE_DIR}/typescript/src/scanner.c
@@ -108,6 +120,12 @@ set_source_files_properties(
 set_source_files_properties(
   ${ts_kotlin_SOURCE_DIR}/src/parser.c ${ts_kotlin_SOURCE_DIR}/src/scanner.c
   PROPERTIES INCLUDE_DIRECTORIES ${ts_kotlin_SOURCE_DIR}/src)
+set_source_files_properties(
+  ${ts_php_SOURCE_DIR}/php/src/parser.c ${ts_php_SOURCE_DIR}/php/src/scanner.c
+  PROPERTIES INCLUDE_DIRECTORIES "${ts_php_SOURCE_DIR}/php/src;${ts_php_SOURCE_DIR}/common")
+set_source_files_properties(
+  ${ts_ruby_SOURCE_DIR}/src/parser.c ${ts_ruby_SOURCE_DIR}/src/scanner.c
+  PROPERTIES INCLUDE_DIRECTORIES ${ts_ruby_SOURCE_DIR}/src)
 
 add_library(sqlite3 STATIC ${sqlite_SOURCE_DIR}/sqlite3.c)
 target_include_directories(sqlite3 PUBLIC ${sqlite_SOURCE_DIR})
@@ -141,6 +159,8 @@ add_executable(skelton-indexer
   src/extractor_java.cpp
   src/extractor_csharp.cpp
   src/extractor_kotlin.cpp
+  src/extractor_php.cpp
+  src/extractor_ruby.cpp
   src/extractor_common.cpp
   src/module_config.cpp
   src/json_reader.cpp

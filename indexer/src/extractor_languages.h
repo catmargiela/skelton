@@ -12,6 +12,8 @@ void extractRust(TSNode root, std::string_view source, FileExtract& out);
 void extractJava(TSNode root, std::string_view source, FileExtract& out);
 void extractCSharp(TSNode root, std::string_view source, FileExtract& out);
 void extractKotlin(TSNode root, std::string_view source, FileExtract& out);
+void extractPhp(TSNode root, std::string_view source, FileExtract& out);
+void extractRuby(TSNode root, std::string_view source, FileExtract& out);
 
 // Comment lines right above a declaration, without their markers (//, #, /* */, ///).
 std::string commentsAbove(TSNode decl, std::string_view source);

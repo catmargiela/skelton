@@ -6,6 +6,7 @@
 
 #include "module_resolver.h"
 #include "resolver_data.h"
+#include "text_utils.h"
 
 namespace skelton {
 
@@ -31,7 +32,11 @@ const std::unordered_set<std::string> kCommonMethodNames = {
     "new", "unwrap", "expect", "clone", "iter", "iter_mut", "into_iter", "collect", "into", "from", "as_ref",
     "as_mut", "as_str", "as_bytes", "to_string", "to_owned", "len", "is_empty", "is_some", "is_none", "ok",
     "err", "unwrap_or", "unwrap_or_else", "unwrap_or_default", "map_err", "and_then", "ok_or", "borrow",
-    "borrow_mut", "lock", "fmt", "args", "arg", "take", "push_str", "contains", "with_capacity", "extend_from_slice"};
+    "borrow_mut", "lock", "fmt", "args", "arg", "take", "push_str", "contains", "with_capacity", "extend_from_slice",
+    // Ruby core (Object, Hash, Array, String, IO)
+    "each", "each_with_index", "to_s", "to_h", "to_hash", "to_a", "to_sym", "to_i", "key?", "include?", "empty?",
+    "nil?", "is_a?", "respond_to?", "print", "puts", "merge", "fetch", "size", "length", "first", "last", "dup",
+    "freeze", "select", "reject", "each_pair", "tap", "send", "public_send", "inspect", "raise"};
 
 // Only JavaScript and TypeScript hide what a file does not export. Elsewhere an import names
 // what the compiler already allowed (Rust's private items reach child modules, Python's _names
@@ -331,7 +336,9 @@ class Resolver {
 
   std::optional<Resolved> resolvePlain(const RefRow& r) const {
     if (auto nested = nestedType(r, r.name)) return nested;
-    if (r.kind == "call" && usesNamespaces(g_.filePaths.at(r.fileId))) {  // Kotlin: save() inside a class
+    const std::string& path = g_.filePaths.at(r.fileId);
+    const bool implicitSelf = (usesNamespaces(path) && !endsWith(path, ".php")) || endsWith(path, ".rb");
+    if (r.kind == "call" && implicitSelf) {  // Kotlin, Ruby: save() inside a class is this.save()
       if (const std::int64_t cls = enclosingClass(r.sourceId)) {
         if (auto member = memberOf(cls, r.name, false, 0)) return member;
       }
@@ -358,7 +365,11 @@ class Resolver {
     }
     if (r.objectName != "?") {
       const auto nested = nestedType(r, r.objectName);
-      const Lookup object = nested ? Lookup{nested, false} : lookupInFile(r.fileId, r.objectName);
+      Lookup object = nested ? Lookup{nested, false} : lookupInFile(r.fileId, r.objectName);
+      // Ruby constants are global (Rails loads them without require): a class unique by name.
+      if (!object.symbol && !object.external && endsWith(g_.filePaths.at(r.fileId), ".rb")) {
+        object.symbol = uniqueByName(r.objectName, {"class", "namespace"});
+      }
       if (object.external) return std::nullopt;  // lodash.map(), path.join()…
       if (object.symbol) {
         const NodeRow& target = g_.nodes.at(object.symbol->id);

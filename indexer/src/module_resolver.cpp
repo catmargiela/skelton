@@ -25,7 +25,8 @@ bool sharesFolderScope(std::string_view path) { return endsWith(path, ".go"); }
 std::string_view folderOf(std::string_view path) { return dirName(path); }
 
 bool usesNamespaces(std::string_view path) {
-  return endsWith(path, ".java") || endsWith(path, ".kt") || endsWith(path, ".kts") || endsWith(path, ".cs");
+  return endsWith(path, ".java") || endsWith(path, ".kt") || endsWith(path, ".kts") || endsWith(path, ".cs") ||
+         endsWith(path, ".php");
 }
 
 std::optional<std::string> normalizePath(std::string_view path) {
@@ -353,6 +354,20 @@ std::optional<ModuleTarget> ModuleResolver::resolve(std::string_view fromPath, s
   if (isPythonPath(fromPath)) return resolvePython(fromPath, specifier);
   if (endsWith(fromPath, ".go")) return resolveGo(specifier);
   if (endsWith(fromPath, ".rs")) return resolveRust(fromPath, specifier);
+  if (endsWith(fromPath, ".rb")) {  // require_relative "./x" / require "x" (from lib/, then the root)
+    const std::string spec = endsWith(specifier, ".rb") ? std::string(specifier) : std::string(specifier) + ".rb";
+    if (startsWith(specifier, ".")) {
+      const auto path = normalizePath(std::string(dirName(fromPath)) + "/" + spec);
+      if (path) {
+        if (auto it = files_.find(*path); it != files_.end()) return ModuleTarget{it->second, false};
+      }
+      return std::nullopt;
+    }
+    for (std::string_view root : {"lib/", ""}) {
+      if (auto it = files_.find(std::string(root) + spec); it != files_.end()) return ModuleTarget{it->second, false};
+    }
+    return std::nullopt;
+  }
   if (startsWith(specifier, "./") || startsWith(specifier, "../") || specifier == "." || specifier == "..") {
     const auto path = normalizePath(std::string(dirName(fromPath)) + "/" + std::string(specifier));
     if (!path) return std::nullopt;

@@ -4,6 +4,19 @@
 
 namespace skelton::detail {
 
+namespace {
+
+// Two types with one name in one namespace (a mistake, or a build variant): the one whose file
+// path comes first wins, so the choice survives a file being analysed again (ids change).
+void addToNamespace(GraphData& g, const std::string& ns, const std::string& name, std::int64_t id) {
+  auto [it, added] = g.namespaces[ns].try_emplace(name, id);
+  if (added) return;
+  const std::string& current = g.filePaths.at(g.nodes.at(it->second).fileId);
+  if (g.filePaths.at(g.nodes.at(id).fileId) < current) it->second = id;
+}
+
+}  // namespace
+
 GraphData loadGraphData(Database& db, bool affectedOnly) {
   GraphData g;
   {
@@ -40,11 +53,11 @@ GraphData loadGraphData(Database& db, bool affectedOnly) {
     } else if (parent->second.kind == "file") {
       g.topLevel[n.fileId].try_emplace(n.name, id);
       if (n.kind != "namespace" && usesNamespaces(g.filePaths.at(n.fileId)) && !g.fileNamespaces.count(n.fileId)) {
-        g.namespaces[""].try_emplace(n.name, id);  // a Java file without a package
+        addToNamespace(g, "", n.name, id);  // a Java file without a package
       }
     } else if (parent->second.kind == "namespace") {
       g.topLevel[n.fileId].try_emplace(n.name, id);  // a type of the file, inside its package
-      if (n.kind != "namespace") g.namespaces[parent->second.qualifiedName].try_emplace(n.name, id);
+      if (n.kind != "namespace") addToNamespace(g, parent->second.qualifiedName, n.name, id);
     } else if (parent->second.kind == "class") {
       g.members[n.parentId].try_emplace(n.name, id);
     }

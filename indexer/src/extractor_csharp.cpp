@@ -20,9 +20,9 @@ namespace {
 std::string csTypeName(TSNode type, std::string_view source) {
   const std::string_view kind = nodeType(type);
   if (kind == "identifier") return std::string(nodeText(type, source));
-  if (kind == "generic_name") return csTypeName(ts_node_named_child(type, 0), source);
+  if (kind == "generic_name") return csTypeName(namedChild(type, 0), source);
   if (kind == "qualified_name") return csTypeName(field(type, "name"), source);
-  if (kind == "nullable_type" || kind == "array_type") return csTypeName(ts_node_named_child(type, 0), source);
+  if (kind == "nullable_type" || kind == "array_type") return csTypeName(namedChild(type, 0), source);
   return {};
 }
 
@@ -43,7 +43,7 @@ class CSharpWalker {
 
   bool isPublic(TSNode n) const {
     for (uint32_t i = 0; i < namedCount(n); ++i) {
-      const TSNode child = ts_node_named_child(n, i);
+      const TSNode child = namedChild(n, i);
       if (nodeType(child) == "modifier" && nodeText(child, src_) == "public") return true;
     }
     return false;
@@ -52,7 +52,7 @@ class CSharpWalker {
   // Namespaces and type declarations of a compilation unit or a namespace body.
   void container(TSNode n, int parent, bool inNamespace) {
     for (uint32_t i = 0; i < namedCount(n); ++i) {
-      const TSNode child = ts_node_named_child(n, i);
+      const TSNode child = namedChild(n, i);
       const std::string_view type = nodeType(child);
       if (type == "using_directive") {
         using_(child);
@@ -82,11 +82,11 @@ class CSharpWalker {
                                 isPublic(n) ? Exported::Named : Exported::No,
                                 topOfNamespace ? std::string(name) : std::string());
     for (uint32_t i = 0; i < namedCount(n); ++i) {
-      if (nodeType(ts_node_named_child(n, i)) == "base_list") bases(ts_node_named_child(n, i), index);
+      if (nodeType(namedChild(n, i)) == "base_list") bases(namedChild(n, i), index);
     }
     if (kind == "enum") return;
     types_.emplace_back();
-    for (uint32_t i = 0; i < namedCount(body); ++i) declare(ts_node_named_child(body, i));
+    for (uint32_t i = 0; i < namedCount(body); ++i) declare(namedChild(body, i));
     members(body, index);
     types_.pop_back();
   }
@@ -94,8 +94,8 @@ class CSharpWalker {
   void bases(TSNode list, int index) {
     bool first = true;
     for (uint32_t i = 0; i < namedCount(list); ++i) {
-      TSNode t = ts_node_named_child(list, i);
-      if (nodeType(t) == "primary_constructor_base_type") t = ts_node_named_child(t, 0);
+      TSNode t = namedChild(list, i);
+      if (nodeType(t) == "primary_constructor_base_type") t = namedChild(t, 0);
       const std::string name = csTypeName(t, src_);
       if (name.empty()) continue;
       const bool isInterface = looksLikeInterface(name) || !first;
@@ -106,7 +106,7 @@ class CSharpWalker {
 
   void members(TSNode body, int classIndex) {
     for (uint32_t i = 0; i < namedCount(body); ++i) {
-      const TSNode n = ts_node_named_child(body, i);
+      const TSNode n = namedChild(body, i);
       const std::string_view type = nodeType(n);
       if (type == "method_declaration" || type == "constructor_declaration" || type == "destructor_declaration") {
         const TSNode methodBody = field(n, "body");
@@ -114,7 +114,7 @@ class CSharpWalker {
                                     headerOf(n, methodBody, src_), commentsAbove(n, src_), Exported::No);
         types_.emplace_back();
         const TSNode params = field(n, "parameters");
-        for (uint32_t j = 0; j < namedCount(params); ++j) declare(ts_node_named_child(params, j));
+        for (uint32_t j = 0; j < namedCount(params); ++j) declare(namedChild(params, j));
         walkBody(n, index);  // body, and `: base(…)` / `this(…)` initialisers
         types_.pop_back();
       } else if (type == "field_declaration" || type == "property_declaration" || type == "event_field_declaration") {
@@ -129,7 +129,7 @@ class CSharpWalker {
     const TSNode alias = field(n, "name");
     std::string path;
     for (uint32_t i = 0; i < namedCount(n); ++i) {
-      const TSNode child = ts_node_named_child(n, i);
+      const TSNode child = namedChild(n, i);
       if (ts_node_eq(child, alias)) continue;
       const std::string_view type = nodeType(child);
       if (type == "qualified_name" || type == "identifier" || type == "generic_name") path = std::string(nodeText(child, src_));
@@ -162,7 +162,7 @@ class CSharpWalker {
     }
     if (type == "field_declaration" || type == "local_declaration_statement") {
       for (uint32_t i = 0; i < namedCount(n); ++i) {
-        const TSNode child = ts_node_named_child(n, i);
+        const TSNode child = namedChild(n, i);
         if (nodeType(child) == "variable_declaration") declare(child);
       }
       return;
@@ -172,12 +172,12 @@ class CSharpWalker {
     const bool implicit = nodeText(typeNode, src_) == "var";
     const std::string declared = csTypeName(typeNode, src_);
     for (uint32_t i = 0; i < namedCount(n); ++i) {
-      const TSNode d = ts_node_named_child(n, i);
+      const TSNode d = namedChild(n, i);
       if (nodeType(d) != "variable_declarator") continue;
       std::string t = implicit ? "" : declared;
       if (implicit) {  // var x = new T(…)
         for (uint32_t j = 0; j < namedCount(d); ++j) {
-          const TSNode value = ts_node_named_child(d, j);
+          const TSNode value = namedChild(d, j);
           if (nodeType(value) == "object_creation_expression") t = csTypeName(field(value, "type"), src_);
         }
       }
@@ -205,7 +205,7 @@ class CSharpWalker {
         if (!name.empty()) out_.refs.push_back({source, "new", name, "", startLine(n)});
       }
       if (type == "comment") continue;
-      for (uint32_t i = namedCount(n); i-- > 0;) stack.push_back(ts_node_named_child(n, i));
+      for (uint32_t i = namedCount(n); i-- > 0;) stack.push_back(namedChild(n, i));
     }
   }
 

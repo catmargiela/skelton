@@ -27,6 +27,8 @@ std::string languageForPath(std::string_view relPath) {
   if (endsWith(relPath, ".java")) return "java";
   if (endsWith(relPath, ".cs")) return "csharp";
   if (endsWith(relPath, ".kt") || endsWith(relPath, ".kts")) return "kotlin";
+  if (endsWith(relPath, ".php")) return "php";
+  if (endsWith(relPath, ".rb")) return "ruby";
   return "";
 }
 

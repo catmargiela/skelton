@@ -22,6 +22,7 @@ struct WalkContext {
 inline std::string_view nodeType(TSNode n) { return ts_node_is_null(n) ? std::string_view() : ts_node_type(n); }
 // Null-safe child count: tree-sitter crashes on a null node (an optional field left out).
 inline uint32_t namedCount(TSNode n) { return ts_node_is_null(n) ? 0 : ts_node_named_child_count(n); }
+inline TSNode namedChild(TSNode n, uint32_t i) { return i < namedCount(n) ? ts_node_named_child(n, i) : TSNode{}; }
 inline int startLine(TSNode n) { return static_cast<int>(ts_node_start_point(n).row) + 1; }
 inline int endLine(TSNode n) { return static_cast<int>(ts_node_end_point(n).row) + 1; }
 

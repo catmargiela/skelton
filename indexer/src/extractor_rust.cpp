@@ -17,7 +17,7 @@ namespace {
 
 bool hasVisibility(TSNode item) {
   for (uint32_t i = 0; i < namedCount(item); ++i) {
-    if (nodeType(ts_node_named_child(item, i)) == "visibility_modifier") return true;
+    if (nodeType(namedChild(item, i)) == "visibility_modifier") return true;
   }
   return false;
 }
@@ -57,7 +57,7 @@ class RustWalker {
 
   void items(TSNode container, int parent) {
     if (ts_node_is_null(container)) return;
-    for (uint32_t i = 0; i < namedCount(container); ++i) item(ts_node_named_child(container, i), parent);
+    for (uint32_t i = 0; i < namedCount(container); ++i) item(namedChild(container, i), parent);
   }
 
   void item(TSNode n, int parent) {
@@ -105,7 +105,7 @@ class RustWalker {
       }
     }
     for (uint32_t i = 0; !ts_node_is_null(body) && i < namedCount(body); ++i) {
-      const TSNode f = ts_node_named_child(body, i);
+      const TSNode f = namedChild(body, i);
       if (nodeType(f) != "function_item") continue;
       const std::string name(nodeText(field(f, "name"), src_));
       walkBody(field(f, "body"), add(0, "method", f, field(f, "body"), owner.empty() ? name : owner + "." + name));
@@ -115,7 +115,7 @@ class RustWalker {
   void bounds(TSNode list, int index) {
     if (ts_node_is_null(list)) return;
     for (uint32_t i = 0; i < namedCount(list); ++i) {
-      const std::string name = typeName(ts_node_named_child(list, i), src_);
+      const std::string name = typeName(namedChild(list, i), src_);
       if (!name.empty()) out_.refs.push_back({index, "extends", name, "", startLine(list)});
     }
   }
@@ -154,9 +154,9 @@ class RustWalker {
       if (ts_node_is_null(field(n, "list"))) return;
       use(field(n, "list"), ts_node_is_null(path) ? prefix : join(prefix, nodeText(path, src_)), reExport, line);
     } else if (type == "use_list") {
-      for (uint32_t i = 0; i < namedCount(n); ++i) use(ts_node_named_child(n, i), prefix, reExport, line);
+      for (uint32_t i = 0; i < namedCount(n); ++i) use(namedChild(n, i), prefix, reExport, line);
     } else if (type == "use_wildcard") {
-      const TSNode path = ts_node_named_child(n, 0);
+      const TSNode path = namedChild(n, 0);
       const std::string module = ts_node_is_null(path) ? prefix : join(prefix, nodeText(path, src_));
       out_.imports.push_back({module, line});
       out_.bindings.push_back({"*", "*", module, reExport, line});
@@ -173,7 +173,7 @@ class RustWalker {
       if (type == "call_expression") call(n, source);
       if (type == "struct_expression") literal(n, source);
       if (type == "line_comment" || type == "block_comment" || type == "function_item") continue;
-      for (uint32_t i = namedCount(n); i-- > 0;) stack.push_back(ts_node_named_child(n, i));
+      for (uint32_t i = namedCount(n); i-- > 0;) stack.push_back(namedChild(n, i));
     }
   }
 
